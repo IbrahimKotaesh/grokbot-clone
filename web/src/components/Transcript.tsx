@@ -87,10 +87,19 @@ function quietTimes(items: Item[]): Set<number> {
   return quiet;
 }
 
+/** Longest message drawn at once. A 926k-character message (leaked tool markup) froze the app on opening that chat. */
+const LONG_TEXT = 30_000;
+/** Tool-call markup a model leaked as text is never shown; neither is anything after it. */
+const visibleText = (text: string) => { const i = text.indexOf('<｜DSML｜'); return i >= 0 ? text.slice(0, i).trimEnd() : text; };
+
 const Bubble = memo(function Bubble({ row, side, pos, fresh, onRetry, quietTime }: { row: Row; side: 'left' | 'right'; pos: string; fresh?: boolean; onRetry?: () => void; quietTime?: boolean }) {
   const b = row.body as MessageBody;
+  const [full, setFull] = useState(false);
   // Fixed captions the server writes (like the final-screenshot label) show in the reader's language.
-  const shown = SERVER_CAPTIONS.has(b.text) ? t(b.text) : b.text;
+  const clean = side === 'right' ? b.text : visibleText(b.text);
+  const long = clean.length > LONG_TEXT && !full;
+  const body = long ? clean.slice(0, LONG_TEXT) : clean;
+  const shown = SERVER_CAPTIONS.has(body) ? t(body) : body;
   const wrap = useRef<HTMLDivElement>(null);
   // A reaction pops in only when it arrives while you watch; ones already there just show (opening a chat
   // used to replay every pop at once).
@@ -102,7 +111,8 @@ const Bubble = memo(function Bubble({ row, side, pos, fresh, onRetry, quietTime 
       {b.images?.length ? <MessagePhotos images={b.images}/> : null}
       {(b.text.trim()||b.files?.length||b.streaming||b.citations?.length)?<div className={`bubble is-${side === 'right' ? 'user' : 'agent'}${pos}${b.streaming ? ' is-streaming' : ''}${fresh ? ' is-fresh' : ''}`}>
         {b.files?.length ? <div className="bubble__files">{b.files.map(file=><FileCard key={file.id} file={file} />)}</div> : null}
-        {side === 'right' ? <div className="bubble__plain" dir="auto">{b.text}</div> : <Markdown text={shown || ' '} />}
+        {side === 'right' ? <div className="bubble__plain" dir="auto">{body}</div> : <Markdown text={shown || ' '} />}
+        {long && <button type="button" className="bubble__more" onClick={() => setFull(true)}>{t('Show the whole message ({n} characters)', { n: clean.length.toLocaleString() })}</button>}
         {b.citations && b.citations.length > 0 && (
           <div className="bubble__cites">
             {b.citations.slice(0, 6).map((c, i) => {
@@ -116,7 +126,7 @@ const Bubble = memo(function Bubble({ row, side, pos, fresh, onRetry, quietTime 
       </div>:null}
       <div className="bubble__meta">
         <time className="bubble__time" dateTime={new Date(row.createdAt).toISOString()} title={new Date(row.createdAt).toLocaleString('en-GB', { dateStyle: 'full', timeStyle: 'short' })}>{messageTimestamp(row.createdAt)}</time>
-        {side === 'left' && !b.streaming && b.text.trim() && <CopyButton text={b.text} />}
+        {side === 'left' && !b.streaming && clean.trim() && <CopyButton text={clean} />}
         {onRetry && <RetryButton onRetry={onRetry} />}
       </div>
     </div>

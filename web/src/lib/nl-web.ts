@@ -517,6 +517,7 @@ export const nlWeb: Record<string, string> = {
   "Morning brief": "Ochtendbriefing",
   "Most teams": "De meeste teams",
   "Moving files over": "Bestanden overzetten",
+  "Show the whole message ({n} characters)": "Toon het hele bericht ({n} tekens)",
   "When it happens": "Als het gebeurt",
   "Hasn’t run yet": "Nog niet gedraaid",
   "What, and when?": "Wat, en wanneer?",

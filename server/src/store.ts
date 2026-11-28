@@ -92,8 +92,16 @@ export function plainForOwner(text: string): string {
     .replace(/(?<![\/=?&#\w.-])[`"«]?(?:task|rt|bot|call|img|file|chat|room|usr|appr|run|turn)_[A-Za-z0-9_-]{6,}\b[`"»]?(?![\/\w])/g, '')
     .replace(/[ \t]{2,}/g, ' ').replace(/ ([.,،:])/g, '$1');
 }
+/** Longest message kept for the chat (a leaked tool call once made a 926k-character message that froze the app). */
+const MAX_SHOWN_TEXT = 100_000;
+function forOwnerText(text: string): string {
+  const leak = text.indexOf('<｜DSML｜');
+  let out = leak >= 0 ? text.slice(0, leak).trimEnd() : text;
+  if (out.length > MAX_SHOWN_TEXT) out = out.slice(0, MAX_SHOWN_TEXT) + '\n\n…';
+  return plainForOwner(out);
+}
 const forOwner = (body: RowBody): RowBody =>
-  body.type === 'message' && (body.role === 'assistant' || body.from?.kind === 'bot') && typeof body.text === 'string' ? { ...body, text: plainForOwner(body.text) } : body;
+  body.type === 'message' && (body.role === 'assistant' || body.from?.kind === 'bot') && typeof body.text === 'string' ? { ...body, text: forOwnerText(body.text) } : body;
 
 export function appendRow(botId: string, kind: RowKind, body: RowBody): Row {
   body = forOwner(body);

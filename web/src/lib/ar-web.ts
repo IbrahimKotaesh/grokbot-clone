@@ -760,6 +760,7 @@ export const arWeb: Record<string, string> = {
   "Reading the file": "يقرأ الملف",
   "Jotting it down": "يدوّن",
   "Moving files over": "ينقل الملفات",
+  "Show the whole message ({n} characters)": "اعرض الرسالة كلها ({n} حرف)",
   "When it happens": "لما يصير",
   "Hasn’t run yet": "لسا ما اشتغل",
   "What, and when?": "شو بدك، وإيمتى؟",

@@ -253,3 +253,6 @@
 .upgrade-notice__btn, .upgrade-notice__ghost { height: 34px; padding: 0 14px; border-radius: 999px; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
 .upgrade-notice__btn { border: 0; background: var(--p-text); color: var(--p-bg); }
 .upgrade-notice__ghost { border: 1px solid var(--p-line-strong, var(--p-line)); background: var(--p-surface); color: var(--p-text); }
+
+/* A very long message shows its start; this opens the rest. */
+.bubble__more { display: inline-flex; margin-top: 8px; padding: 6px 12px; border-radius: 999px; border: 1px solid var(--p-line); background: transparent; color: var(--p-text); font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; }
