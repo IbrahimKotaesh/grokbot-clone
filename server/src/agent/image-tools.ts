@@ -1,25 +1,31 @@
-// Image generation for every bot, through fal.ai: Z-Image Turbo (open source, photo-realistic, about $0.005 a 1-megapixel
-// image). High quality is the same model at about 2.4 megapixels (about $0.012), and only when the owner asks for it in
-// words ("جودة عالية", "high quality", "HD", "4K"…); the bot can't pick it on its own.
+// Image generation for every bot, through fal.ai: Seedream 4.5 by ByteDance ($0.04 an image, about 15 seconds). Chosen
+// on 2026-11-28 after a side-by-side test: it follows long prompts closely (counts, colours, places, English lettering)
+// and it is the only one that drew a real footballer's face right; Z-Image Turbo, Qwen Image 2.1 and Seedream 5 Lite
+// didn't, and FLUX.2 Pro refuses public figures. Pictures come out at about 4 megapixels (2K); high quality is about
+// 8 megapixels at the same price, only when the owner asks for it in words ("جودة عالية", "high quality", "HD", "4K"…).
 // The picture appears in the chat (and the Library when asked). Arabic lettering inside generated images comes out
 // broken on every model, so for Arabic text the bot generates the picture clean and writes the text over it itself.
-// Each plan has a monthly image allowance; a high-quality image counts as 2.
+// Each plan has a monthly image allowance, one per picture at any size.
 import { db, now } from '../db.js';
 import { scopedGeneration } from '../lib/chat-scope.js';
 import { publishAttachment } from '../attachments.js';
 import { planOf, trialUntil, type PlanId } from '../plans.js';
 import { runPy, type OfficeCtx } from './office-tools.js';
 
-const MODEL = { path: 'fal-ai/z-image/turbo', name: 'Z-Image Turbo' };
-const SIZES: Record<string, string> = { square: 'square_hd', portrait: 'portrait_4_3', landscape: 'landscape_16_9', story: 'portrait_16_9' };
-const HQ_SIZES: Record<string, { width: number; height: number }> = {
-  square: { width: 1536, height: 1536 }, portrait: { width: 1344, height: 1792 }, landscape: { width: 2048, height: 1152 }, story: { width: 1152, height: 2048 },
+const MODEL = { path: 'fal-ai/bytedance/seedream/v4.5/text-to-image', name: 'Seedream 4.5' };
+type Size = { width: number; height: number };
+/** Seedream 4.5 needs at least 2560×1440 pixels in all, so 2K is its smallest. */
+const SIZES: Record<string, Size> = {
+  square: { width: 2048, height: 2048 }, portrait: { width: 1728, height: 2304 }, landscape: { width: 2560, height: 1440 }, story: { width: 1440, height: 2560 },
+};
+const HQ_SIZES: Record<string, Size> = {
+  square: { width: 3072, height: 3072 }, portrait: { width: 2688, height: 3584 }, landscape: { width: 3840, height: 2160 }, story: { width: 2160, height: 3840 },
 };
 /** Words that mean the owner asked for high quality (Arabic, English, Dutch). */
 const HQ_WORDS = /جود[ةه]\s*عالي[ةه]|عالي(?:ة|ه)?\s*الجود[ةه]|دق[ةه]\s*عالي[ةه]|high[\s-]*(?:quality|res(?:olution)?)|\bhd\b|\b4k\b|\b8k\b|hoge\s*(?:kwaliteit|resolutie)/i;
-/** Image units per calendar month (a high-quality image is 2 units). null = no limit. */
-const MONTHLY_UNITS: Record<PlanId, number | null> = { free: 0, starter: 100, pro: 500, max: 1500, ultra: 3000, enterprise: null };
-const TRIAL_UNITS = 10;
+/** Images per calendar month, at $0.04 each: Starter $2.40 at most, Pro $6, Max $12, Ultra $24. null = no limit. */
+const MONTHLY_UNITS: Record<PlanId, number | null> = { free: 0, starter: 60, pro: 150, max: 300, ultra: 600, enterprise: null };
+const TRIAL_UNITS = 5;
 
 db.exec('CREATE TABLE IF NOT EXISTS image_usage (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id TEXT NOT NULL, bot_id TEXT, model TEXT NOT NULL, units INTEGER NOT NULL, created_at INTEGER NOT NULL)');
 db.exec('CREATE INDEX IF NOT EXISTS image_usage_user ON image_usage(user_id, created_at)');
@@ -74,12 +80,12 @@ export const IMAGE_TOOLS = [
       if (!prompt) throw new Error('Describe the image in "prompt".');
       // High quality costs more, so it only happens when the owner's own words ask for it.
       const hq = (a.quality === 'high' || a.quality === 'best') && ownerAskedForHq(ctx.botId);
-      const units = hq ? 2 : 1;
+      const units = 1; // same price at any size
       const limit = allowance(ctx.userId), used = unitsUsed(ctx.userId);
       if (limit !== null && used + units > limit)
-        throw new Error(limit === 0 ? 'Image generation is part of every plan; the owner needs a plan first.' : `This month's image allowance is used up (${used} of ${limit}). It resets on the 1st; a bigger plan has more.${hq ? ' A normal-quality image may still fit.' : ''}`);
+        throw new Error(limit === 0 ? 'Image generation is part of every plan; the owner needs a plan first.' : `This month's image allowance is used up (${used} of ${limit}). It resets on the 1st; a bigger plan has more.`);
       const size = String(a.size ?? 'square');
-      const data = await falGenerate(MODEL.path, { prompt, image_size: hq ? (HQ_SIZES[size] ?? HQ_SIZES.square) : (SIZES[size] ?? 'square_hd'), num_images: 1, enable_safety_checker: true, output_format: 'jpeg' });
+      const data = await falGenerate(MODEL.path, { prompt, image_size: (hq ? HQ_SIZES : SIZES)[size] ?? (hq ? HQ_SIZES : SIZES).square, num_images: 1, enable_safety_checker: true });
       if (Array.isArray(data?.has_nsfw_concepts) && data.has_nsfw_concepts.some(Boolean)) throw new Error('The image was blocked by the safety filter. Do not try to get around it.');
       const url = data?.images?.[0]?.url;
       if (!url) throw new Error('The image service returned no image. Try again with a clearer prompt.');
@@ -99,7 +105,7 @@ done(path=str(p))
 `, { name: `${safe}.jpg`, b64: bytes.toString('base64') });
         saved = `\nSaved in your Library: ${r.path}`;
       }
-      const left = limit === null ? '' : ` · ${limit - used - units} of ${limit} image units left this month`;
+      const left = limit === null ? '' : ` · ${limit - used - units} of ${limit} images left this month`;
       return { output: `Image created${hq ? ' in high quality' : ''} and shown in the chat.${saved}${left}`, summary: hq ? 'Image · high quality' : 'Image' };
     },
   },

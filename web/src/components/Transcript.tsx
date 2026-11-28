@@ -15,6 +15,7 @@ import { Badr } from './Badr';
 import { api } from '../lib/api';
 import { startersFor } from '../../../packages/contracts/src/jobs';
 import {MessagePhotos} from './MessagePhotos';
+import { ImageDrawing, IMAGE_TOOL_NAMES } from './ImageDrawing';
 import { BlurWords } from '../lib/motion';
 import { GroupAvatar, useRoomMembers } from './GroupAvatar';
 import { markSeen, seenAt } from '../lib/seen';
@@ -28,7 +29,7 @@ import { useConfigUI } from '../configStore';
 type Item =
   | { kind: 'divider'; key: string; ts: number }
   | { kind: 'group'; key: string; side: 'left' | 'right'; from?: MessageBody['from']; rows: Row[] }
-  | { kind: 'steps'; key: string; rows: Row[] }
+  | { kind: 'steps'; key: string; rows: Row[]; drawing?: { size?: string; since: number } }
   | { kind: 'row'; key: string; row: Row };
 
 const DIVIDER_GAP = 60 * 60 * 1000;
@@ -65,6 +66,16 @@ function buildItems(rows: Row[]): Item[] {
       continue;
     }
     items.push({ kind: 'row', key: `r${row.seq}`, row });
+  }
+  // A picture being drawn holds its place in the chat until it arrives (the picture's message can land a moment
+  // before the step says done, so a later picture from the Bot ends the wait too).
+  let pictureLater = false;
+  for (let i = items.length - 1; i >= 0; i--) {
+    const it = items[i];
+    if (it.kind === 'group' && it.side === 'left' && it.rows.some((r) => (r.body as MessageBody).images?.length)) pictureLater = true;
+    if (it.kind !== 'steps') continue;
+    const drawing = it.rows.find((r) => r.body.type === 'tool-call' && IMAGE_TOOL_NAMES.has(r.body.name) && r.body.status === 'running');
+    if (drawing && !pictureLater && drawing.body.type === 'tool-call') it.drawing = { size: (drawing.body.args as { size?: string } | undefined)?.size, since: drawing.createdAt };
   }
   return items;
 }
@@ -106,9 +117,11 @@ const Bubble = memo(function Bubble({ row, side, pos, fresh, onRetry, quietTime 
   const reactedAtMount = useRef(b.reaction);
   // Your just-sent message rises into place.
   useLayoutEffect(() => { if (side === 'right') land(row.botId, b.text, wrap.current); }, []);
+  // A picture the Bot just made comes into focus; older ones (opening a chat) simply show.
+  const [developing] = useState(() => side === 'left' && !!b.images?.length && Date.now() - row.createdAt < 120_000);
   return (
     <div ref={wrap} className={`bubble-wrap is-${side}${quietTime && !onRetry ? ' is-quiet-time' : ''}`} data-seq={row.seq}>
-      {b.images?.length ? <MessagePhotos images={b.images}/> : null}
+      {b.images?.length ? <MessagePhotos images={b.images} developing={developing}/> : null}
       {(b.text.trim()||b.files?.length||b.streaming||b.citations?.length)?<div className={`bubble is-${side === 'right' ? 'user' : 'agent'}${pos}${b.streaming ? ' is-streaming' : ''}${fresh ? ' is-fresh' : ''}`}>
         {b.files?.length ? <div className="bubble__files">{b.files.map(file=><FileCard key={file.id} file={file} />)}</div> : null}
         {side === 'right' ? <div className="bubble__plain" dir="auto">{body}</div> : <Markdown text={shown || ' '} />}
@@ -372,8 +385,15 @@ export function Transcript({ bot, rows, live, loaded, generation }: Props) {
         return <div key={it.key} className="divider">{dividerLabel(it.ts)}</div>;
       case 'steps':
         // Steps stay out of the chat, failed ones too: the Bot works around a failed step itself and says in its
-        // reply if something couldn't be done. Raw errors only made people think something broke.
-        return null;
+        // reply if something couldn't be done. Raw errors only made people think something broke. A picture being
+        // drawn is the one exception: its frame shows where it will appear.
+        if (!it.drawing) return null;
+        return (
+          <div key={it.key} className="group is-left">
+            {bot.kind !== 'room' && <span className="group__avatar" aria-hidden><BotAvatarFor bot={bot} size={30} /></span>}
+            <div className="bubble-wrap is-left"><ImageDrawing size={it.drawing.size} since={it.drawing.since} /></div>
+          </div>
+        );
       case 'row':
         return <SystemRow key={it.key} row={it.row} running={running} />;
       case 'group':

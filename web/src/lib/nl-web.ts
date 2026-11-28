@@ -517,6 +517,7 @@ export const nlWeb: Record<string, string> = {
   "Morning brief": "Ochtendbriefing",
   "Most teams": "De meeste teams",
   "Moving files over": "Bestanden overzetten",
+  "Drawing the picture…": "Afbeelding wordt getekend…",
   "Choose what your Bots tell you about. Each notification says what happened, so you know before you open it.": "Kies waarover je Bots je iets laten weten. Elke melding zegt wat er gebeurde, zodat je het weet voor je opent.",
   "What to notify you about": "Laat me weten over",
   "Needs your OK": "Wacht op je OK",

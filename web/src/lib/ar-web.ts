@@ -760,6 +760,7 @@ export const arWeb: Record<string, string> = {
   "Reading the file": "يقرأ الملف",
   "Jotting it down": "يدوّن",
   "Moving files over": "ينقل الملفات",
+  "Drawing the picture…": "عم يرسم الصورة…",
   "Choose what your Bots tell you about. Each notification says what happened, so you know before you open it.": "اختار شو بدك بوتاتك يخبّروك. كل إشعار بيقول شو صار، فبتعرف قبل ما تفتح.",
   "What to notify you about": "خبّرني عن",
   "Needs your OK": "بدّو موافقتك",

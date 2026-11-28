@@ -499,3 +499,33 @@ body { background: var(--p-bg); color: var(--p-text); font-family: var(--font-st
 @media (max-width: 760px) {
   .chat .bubble.is-agent, .chat .bubble.is-user { font-size: 17px; }
 }
+
+/* A picture being drawn (2026-11-28): its frame is in the chat at the size it will have, soft colours drift under
+   frosted glass, a light sweeps across and a line fills with the seconds. The picture then comes into focus. */
+.image-drawing { position: relative; width: min(var(--w, 340px), 100%); aspect-ratio: var(--ar, 1 / 1); max-height: 460px; border-radius: 18px; overflow: hidden; isolation: isolate; background: var(--p-raised); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 0 0 1px color-mix(in srgb, var(--p-text) 7%, transparent); animation: drawing-in .4s var(--ease-apple, ease) both; }
+.image-drawing__paint { position: absolute; inset: -20%; filter: blur(38px) saturate(1.2); opacity: .75; }
+.image-drawing__paint span { position: absolute; width: 60%; height: 60%; border-radius: 50%; animation: drawing-drift 7s ease-in-out infinite alternate; }
+.image-drawing__paint span:nth-child(1) { left: 5%; top: 8%; background: #7aa7ff; }
+.image-drawing__paint span:nth-child(2) { right: 0; top: 30%; background: #ffb07a; animation-duration: 8.5s; animation-delay: -3s; }
+.image-drawing__paint span:nth-child(3) { left: 25%; bottom: 0; background: #c79bff; animation-duration: 9.5s; animation-delay: -5s; }
+.image-drawing__frost { position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255,255,255,.38) 50%, transparent 65%) no-repeat, color-mix(in srgb, var(--p-raised) 35%, transparent); background-size: 250% 100%, auto; animation: drawing-sweep 2.4s ease-in-out infinite; }
+.image-drawing__label { position: absolute; inset-inline-start: 10px; bottom: 14px; display: inline-flex; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; background: color-mix(in srgb, var(--p-surface) 72%, transparent); -webkit-backdrop-filter: blur(12px); backdrop-filter: blur(12px); color: var(--p-text); font-size: 12.5px; font-weight: 600; line-height: 1; box-shadow: 0 1px 3px rgba(0,0,0,.08); }
+.image-drawing__label svg { animation: drawing-twinkle 1.6s ease-in-out infinite; }
+.image-drawing__label time { color: var(--p-muted); font-variant-numeric: tabular-nums; font-weight: 500; }
+.image-drawing__line { position: absolute; left: 0; bottom: 0; height: 3px; width: 92%; transform-origin: left; background: color-mix(in srgb, var(--p-text) 55%, transparent); animation: drawing-line 22s cubic-bezier(.2,.7,.3,1) both; animation-delay: var(--start, 0s); }
+@keyframes drawing-in { from { opacity: 0; transform: scale(.97); } }
+@keyframes drawing-drift { from { transform: translate(0, 0) scale(1); } to { transform: translate(18%, -12%) scale(1.25); } }
+@keyframes drawing-sweep { from { background-position: 150% 0, 0 0; } to { background-position: -50% 0, 0 0; } }
+@keyframes drawing-twinkle { 50% { opacity: .45; transform: scale(.85) rotate(12deg); } }
+@keyframes drawing-line { from { transform: scaleX(0); } to { transform: scaleX(1); } }
+/* The picture arrives: the frame keeps drifting colours until it loads, then it comes into focus. */
+.message-photos.is-developing .message-photos__open { background: linear-gradient(120deg, color-mix(in srgb, #7aa7ff 45%, var(--p-raised)), color-mix(in srgb, #ffb07a 40%, var(--p-raised)), color-mix(in srgb, #c79bff 45%, var(--p-raised))); background-size: 300% 300%; animation: drawing-hue 3s ease-in-out infinite alternate; }
+.message-photos.is-developing .message-photos__open img { transition: none; }
+.message-photos.is-developing .message-photos__open img.is-loaded { animation: photo-develop 1.6s cubic-bezier(.2,.7,.2,1) both; }
+@keyframes drawing-hue { from { background-position: 0% 50%; } to { background-position: 100% 50%; } }
+@keyframes photo-develop { 0% { opacity: 0; filter: blur(28px) saturate(1.5) brightness(1.08); transform: scale(1.06); } 35% { opacity: 1; } 100% { opacity: 1; filter: none; transform: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .image-drawing, .image-drawing__paint span, .image-drawing__frost, .image-drawing__label svg, .message-photos.is-developing .message-photos__open { animation: none; }
+  .image-drawing__line { animation-duration: 0s; transform: scaleX(.5); }
+  .message-photos.is-developing .message-photos__open img.is-loaded { animation: none; opacity: 1; }
+}
