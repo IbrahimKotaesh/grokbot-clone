@@ -20,6 +20,7 @@ import { CreateGroupModal } from './components/modals/CreateGroupModal';
 import { SearchModal } from './components/modals/SearchModal';
 import { ConfigLayer } from './components/config/ConfigLayer';
 import { WorkflowView } from './components/WorkflowView';
+import { LiveTracker } from './components/LiveTracker';
 import { CalendarView } from './components/CalendarView';
 import { UsageView } from './components/UsageView';
 import { HomeView } from './components/HomeView';
@@ -152,6 +153,7 @@ function Shell() {
       {modal === 'search' && <SearchModal />}
       {modal === 'apps' && <ConnectAppsModal />}
       {viewerOpen && !isMacDesktop() && <ComputerViewer />}
+      <LiveTracker />
       <ConfigLayer />
       <CallScreen />
       {showOnboarding && aiChecked && <Onboarding requireAI={needsAI} onClose={() => { setShowOnboarding(false); setNeedsAI(false); }} />}

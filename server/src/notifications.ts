@@ -47,13 +47,38 @@ export function pushMessageBody(text:string){
   if(Buffer.byteLength(body+segment,'utf8')>2797)break;body+=segment;
  }return body+'…';
 }
+/**
+ * What the owner can be told about, each switched on or off in Settings → Notifications (2026-11-28). On by default:
+ * a Bot needs their OK, an important email or something urgent, a long job finished. Off: routine results and every
+ * reply. Alerts the owner asked for ("notify me when…") always come.
+ */
+export type NotifyKind='approvals'|'important'|'finished'|'routines'|'replies';
+export const NOTIFY_DEFAULTS:Record<NotifyKind,boolean>={approvals:true,important:true,finished:true,routines:false,replies:false};
+if(!(db.prepare('PRAGMA table_info(users)').all() as any[]).some(c=>c.name==='notify_prefs'))db.exec('ALTER TABLE users ADD COLUMN notify_prefs TEXT');
+export function notifyPrefs(userId:string):Record<NotifyKind,boolean>{
+ let saved:any={};try{saved=JSON.parse((db.prepare('SELECT notify_prefs FROM users WHERE id=?').get(userId) as any)?.notify_prefs||'{}');}catch{saved={};}
+ return {...NOTIFY_DEFAULTS,...Object.fromEntries(Object.entries(saved).filter(([k,v])=>k in NOTIFY_DEFAULTS&&typeof v==='boolean'))} as Record<NotifyKind,boolean>;
+}
+/** Does the owner read Arabic? From what they last wrote to their Chief of Staff (notification titles follow it). */
+function ownerArabic(userId:string){
+ const row=db.prepare("SELECT json_extract(r.body,'$.text') t FROM rows r JOIN bots b ON b.id=r.bot_id WHERE b.user_id=? AND b.is_primary=1 AND r.kind='message' AND json_extract(r.body,'$.role')='user' AND json_extract(r.body,'$.from') IS NULL ORDER BY r.created_at DESC LIMIT 5").all(userId) as {t:string|null}[];
+ return row.some(r=>/[\u0600-\u06FF]/.test(r.t??''));
+}
+const LABELS:Record<string,[string,string]>={approvals:['needs your OK','بدّو موافقتك'],important:['Important','مهم'],finished:['Finished','خلّص'],routines:['Routine','روتين'],requested:['Your alert','تنبيهك'],replies:['New reply','رد جديد']};
+/** "Kamel · Important" / "كامل · مهم", so the lock screen says what it is before you open it. */
+export function notificationTitle(userId:string,botName:string,kind:string){
+ const l=LABELS[kind];if(!l)return botName;const ar=ownerArabic(userId);
+ return kind==='approvals'?`${botName} ${ar?l[1]:l[0]}`:`${botName} · ${ar?l[1]:l[0]}`;
+}
 export function hasNotificationText(text:string){return text.replace(/[\p{P}\p{S}\s\u200e\u200f]/gu,'').length>=2;}
 export function publishBotNotification(userId:string,botId:string|null,text:string,eventKey:string,kind='update',reply=false){
  if(!hasNotificationText(text))return null;
  const bot=botId?db.prepare('SELECT user_id,name,generation FROM bots WHERE id=?').get(botId) as any:null;
  if(botId&&bot?.user_id!==userId)return null;
  if(reply&&!db.prepare('SELECT 1 FROM push_subscriptions WHERE user_id=? AND enabled=1 AND replies=1').get(userId))return null;
- const id=newId('ntf'),title=kind==='test'?'Badr test notification':kind==='attention'?`${bot?.name??'Badr'} needs your attention`:`${bot?.name??'Badr'}`;
+ // The kinds the owner switched off in Settings never go out (alerts they asked for always do).
+ if(kind in NOTIFY_DEFAULTS&&!notifyPrefs(userId)[kind as NotifyKind])return null; // 'requested' has no switch: the owner asked for it
+ const id=newId('ntf'),title=kind==='test'?'Badr test notification':kind==='attention'?`${bot?.name??'Badr'} needs your attention`:LABELS[kind]?notificationTitle(userId,bot?.name??'Badr',kind):`${bot?.name??'Badr'}`;
  const result=db.prepare('INSERT OR IGNORE INTO notification_events(id,event_key,user_id,bot_id,kind,title,body,reply,created_at,generation) VALUES (?,?,?,?,?,?,?,?,?,?)').run(id,eventKey,userId,botId,kind,title,text.slice(0,20000),reply?1:0,now(),botId?scopedGeneration(botId,bot.generation):null);
  if(!result.changes)return null;
  db.prepare(`INSERT OR IGNORE INTO push_deliveries(event_id,subscription_id) SELECT ?,id FROM push_subscriptions WHERE user_id=? AND enabled=1 ${reply?'AND replies=1':''}`).run(id,userId);
@@ -74,6 +99,8 @@ export async function dispatchPush(){
 export function initPushWorker(){const timer=setInterval(()=>{void dispatchPush().catch(()=>{});},15000);timer.unref();void dispatchPush().catch(()=>{});}
 
 export const pushApi=new Hono<AuthVars>();
+pushApi.get('/prefs',c=>c.json({prefs:notifyPrefs(c.get('user').id)}));
+pushApi.put('/prefs',async c=>{const p=await c.req.json().catch(()=>({}));const clean=Object.fromEntries(Object.entries(p?.prefs??{}).filter(([k,v])=>k in NOTIFY_DEFAULTS&&typeof v==='boolean'));db.prepare('UPDATE users SET notify_prefs=? WHERE id=?').run(JSON.stringify({...notifyPrefs(c.get('user').id),...clean}),c.get('user').id);return c.json({prefs:notifyPrefs(c.get('user').id)});});
 pushApi.get('/config',c=>c.json({publicKey:pushKeys().publicKey}));
 pushApi.get('/notifications',c=>{const uid=c.get('user').id;return c.json({items:db.prepare('SELECT id,bot_id AS botId,generation,kind,title,body,created_at AS createdAt,read_at AS readAt FROM notification_events WHERE user_id=? ORDER BY created_at DESC LIMIT 30').all(uid),unread:(db.prepare('SELECT COUNT(*) n FROM notification_events WHERE user_id=? AND read_at IS NULL').get(uid) as any).n});});
 pushApi.post('/notifications/read',async c=>{const {id}=await c.req.json().catch(()=>({}));if(id)db.prepare('UPDATE notification_events SET read_at=? WHERE user_id=? AND id=?').run(now(),c.get('user').id,String(id));else db.prepare('UPDATE notification_events SET read_at=? WHERE user_id=? AND read_at IS NULL').run(now(),c.get('user').id);hub.emit(c.get('user').id,{type:'notifications'});return c.json({ok:true});});

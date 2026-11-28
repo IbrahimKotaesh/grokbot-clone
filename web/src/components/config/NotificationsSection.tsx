@@ -13,7 +13,8 @@ export function NotificationsSection(){
  const enabled=!!device?.enabled;
  const preference=(field:'previews'|'replies',value:boolean)=>void run(async()=>{await pushRequest('/device','PATCH',{endpoint,previews:field==='previews'?value:!!device?.previews,replies:field==='replies'?value:!!device?.replies});});
  const open=async(item:AlertItem)=>{await pushRequest('/notifications/read','POST',{id:item.id});if(item.botId){if(item.generation)useStore.getState().selectChat(item.botId,item.generation);useStore.getState().selectBot(item.botId);useConfigUI.getState().closeAppSettings();}else await refresh();};
- return <><div className="app-settings__head"><h1>{t("Notifications")}</h1><p>{t("Only the alerts you ask your bots to send. No notifications for ordinary messages or approvals.")}</p></div>
+ return <><div className="app-settings__head"><h1>{t("Notifications")}</h1><p>{t("Choose what your Bots tell you about. Each notification says what happened, so you know before you open it.")}</p></div>
+ <NotifyKinds />
  <section className="notification-device"><div className="notification-device__head"><span className="notification-device__icon">{enabled?<BellRing size={23}/>:<Bell size={23}/>}</span><div><strong>{enabled?t("Enabled on this device"):t("Enable on this device")}</strong><p>{t("Each phone and browser needs its own permission.")}</p></div></div>
  {support.needsInstall&&<p className="notification-help">{t("On iPhone: open Fino in Safari → Share → Add to Home Screen. Open the Fino icon, then tap Enable notifications.")}</p>}
  {!support.supported&&!support.needsInstall&&<p className="notification-help">{t("This browser does not support background push. Open Fino in Safari, Chrome, Edge or Firefox. Your alerts still appear below.")}</p>}
@@ -36,4 +37,34 @@ function alertTitle(title: string) {
   const update = /^New update from (.+)$/.exec(title);
   if (update) return t('New update from {name}', { name: update[1] });
   return t(title);
+}
+
+type Kind = 'approvals' | 'important' | 'finished' | 'routines';
+const KINDS: { id: Kind; title: string; sub: string }[] = [
+  { id: 'approvals', title: 'Needs your OK', sub: 'A Bot is waiting for your approval before it goes on.' },
+  { id: 'important', title: 'Important emails and urgent things', sub: 'An email that needs you, a deadline, a bill due, a problem that blocks work.' },
+  { id: 'finished', title: 'Finished work', sub: 'A job that took a while is done, with what came out of it.' },
+  { id: 'routines', title: 'Routine results', sub: 'What each routine came back with, every time it runs.' },
+];
+/** Which kinds of notifications go out; alerts you asked for ("notify me when…") always do. */
+function NotifyKinds() {
+  const [prefs, setPrefs] = useState<Record<string, boolean> | null>(null);
+  useEffect(() => { void pushRequest<{ prefs: Record<string, boolean> }>('/prefs').then((r) => setPrefs(r.prefs)).catch(() => setPrefs(null)); }, []);
+  const set = (id: Kind, on: boolean) => {
+    setPrefs((p) => ({ ...(p ?? {}), [id]: on }));
+    void pushRequest<{ prefs: Record<string, boolean> }>('/prefs', 'PUT', { prefs: { [id]: on } }).then((r) => setPrefs(r.prefs)).catch(() => {});
+  };
+  if (!prefs) return null;
+  return (
+    <section className="notify-kinds" aria-label={t('What to notify you about')}>
+      <h2>{t('What to notify you about')}</h2>
+      {KINDS.map((k) => (
+        <label key={k.id} className="notify-kind">
+          <span><b>{t(k.title)}</b><small>{t(k.sub)}</small></span>
+          <input type="checkbox" role="switch" checked={!!prefs[k.id]} onChange={(e) => set(k.id, e.target.checked)} />
+        </label>
+      ))}
+      <p className="notification-help">{t('Alerts you ask for (“notify me when…”) always come.')}</p>
+    </section>
+  );
 }

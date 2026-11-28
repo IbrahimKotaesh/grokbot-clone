@@ -20,6 +20,7 @@ import { COMPUTER_CHEAP, COMPUTER_STRONG, DEFAULT_HOSTED, FREE_MODEL, computerMo
 import { claudeTurn } from './claude.js';
 import { sendAck, ackedThisTurn, ACK_NOTE } from './ack.js';
 import { repairOutput } from './output-repair.js';
+import { publishBotNotification } from '../notifications.js';
 import { db, now } from '../db.js';
 import { planRequired } from '../plans.js';
 import { env } from '../env.js';
@@ -294,6 +295,7 @@ async function runScopedTurn(botId: string, trigger: Trigger) {
   const ctx: ToolCtx = { userId, botId, signal: ctrl.signal, desktopProof:{used:false},desktopTarget:localDesktopTarget(), enqueueBotMessage:(from,to,text,level)=>enqueueBotMessage(from,to,text,level,trigger.type==='bot'&&to===trigger.fromBotId?trigger.fromGeneration:undefined), depth, directUserRequest: trigger.type === 'user' ? trigger.text : undefined };
   let completed=false;
   const firstSeq = (db.prepare('SELECT next_seq FROM bots WHERE id=?').get(botId) as any)?.next_seq ?? 0;
+  const turnStarted = now();
   setLive(botId, { isRunning: true, activity: { kind: 'thinking', since: now() }, awaiting: null, startedAt: now() });
   // The bot has read the person's message: mark it seen (shown under the message, like a chat app).
   if (trigger.type === 'user') {
@@ -460,6 +462,17 @@ async function runScopedTurn(botId: string, trigger: Trigger) {
     const stillPending = db.prepare('SELECT 1 FROM pending_turns WHERE bot_id=?').get(botId);
     await finishDesktopWork(ctx,completed&&!ctrl.signal.aborted,!!stillPending);
     if (!stillPending) setLive(botId, { isRunning: false, activity: null, awaiting: null, startedAt: null });
+    // Tell the owner when a long job is done (2 minutes or more), and what a routine came back with, in its own
+    // words: the reply's first lines. Each kind can be switched off in Settings → Notifications.
+    if (completed && !ctrl.signal.aborted && !stillPending && (trigger.type === 'routine' || (trigger.type === 'user' && now() - turnStarted >= 120_000))) {
+      const reply = listRows(botId, { limit: 40 }).reverse().find((r) => r.seq >= firstSeq && r.body.type === 'message' && r.body.role === 'assistant' && !r.body.streaming && (r.body.text?.trim() || r.body.files?.length));
+      if (reply?.body.type === 'message') {
+        const text = (reply.body.text ?? '').replace(/[#*_`>]/g, '').replace(/\s+/g, ' ').trim();
+        const file = reply.body.files?.[0]?.name;
+        const body = (text.length > 220 ? text.slice(0, 217).trimEnd() + '…' : text) || (file ? `📎 ${file}` : '');
+        if (body) publishBotNotification(userId, botId, body, `${trigger.type === 'routine' ? 'routine' : 'finished'}:${botId}:${turn.id}`, trigger.type === 'routine' ? 'routines' : 'finished');
+      }
+    }
     // A scheduled check that found nothing leaves no trace: its "Running routine" line, steps and empty reply go.
     if (trigger.type === 'routine') { try { hideQuietRoutine(botId, trigger.routineId); } catch (e) { console.warn('[routine] tidy', (e as Error).message); } }
     // A new reply the person hasn't read yet: the bot stands out in the list until they open it.
@@ -556,6 +569,7 @@ async function processCalls(ctx: ToolCtx, st: PendingState): Promise<boolean> {
         detail: [summary, pol.safetyReason, technical].filter(Boolean).join('\n\n'), requiresFreshApproval:pol.requiresFreshApproval, decisive: !!guard.decide, ...(ruleAsk ? { rule: ruleAsk } : {}), tool: pol.key, toolkit: pol.toolkit, toolkitName: tk?.name, logo: tk?.logo, args: approvalArgs, policyKeys: policyKeys(c.name,args), status: 'pending',
       });
       db.prepare('INSERT INTO approvals(id,bot_id,row_seq,call_id,tool,status,created_at,generation) VALUES (?,?,?,?,?,?,?,?)').run(approvalId, botId, card.seq, c.call_id, pol.key, 'pending', now(),getBotRow(botId).generation);
+      publishBotNotification(userId, botId, summary, `approval:${approvalId}`, 'approvals');
       updateRow(botId, c.rowSeq, { ...body, status: 'awaiting-approval' });
       st.approvalId = approvalId;
       // A card a rule asked for waits for the owner too: a saved "Always allow" doesn't answer it.

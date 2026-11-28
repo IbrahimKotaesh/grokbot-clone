@@ -675,3 +675,37 @@ body.is-bot-dragging .bot-list.is-empty .bot-list__drop { display: grid; place-i
   .rt-add { height: 36px; padding: 0 14px; }
 }
 @media (prefers-reduced-motion: reduce) { .rt-card, .rt-card__chev { transition: none; } }
+
+/* Notification kinds in Settings */
+.notify-kinds { display: flex; flex-direction: column; gap: 2px; margin: 0 0 18px; padding: 8px 16px; border-radius: 18px; background: var(--p-surface); box-shadow: 0 0 0 1px var(--p-line); }
+.notify-kinds h2 { margin: 8px 0 6px; font-size: 14px; font-weight: 700; }
+.notify-kind { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-top: 1px solid var(--p-line); cursor: pointer; }
+.notify-kinds h2 + .notify-kind { border-top: 0; }
+.notify-kind span { display: flex; flex-direction: column; gap: 2px; }
+.notify-kind b { font-size: 14px; font-weight: 650; }
+.notify-kind small { font-size: 12.5px; line-height: 1.4; color: var(--p-muted); }
+.notify-kind input { flex: none; appearance: none; width: 42px; height: 24px; border-radius: 999px; background: color-mix(in srgb, var(--p-text) 18%, transparent); position: relative; cursor: pointer; transition: background-color .2s; }
+.notify-kind input::after { content: ''; position: absolute; top: 3px; inset-inline-start: 3px; width: 18px; height: 18px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0,0,0,.25); transition: transform .2s var(--ease-apple, ease); }
+.notify-kind input:checked { background: #34c759; }
+.notify-kind input:checked::after { transform: translateX(18px); }
+[dir='rtl'] .notify-kind input:checked::after { transform: translateX(-18px); }
+/* Live tracker: Bots working in the background */
+.live-tracker { position: fixed; top: 12px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; align-items: center; pointer-events: none; }
+.live-tracker > * { pointer-events: auto; }
+.live-tracker__pill { display: inline-flex; align-items: center; gap: 8px; height: 36px; padding: 0 12px 0 6px; border: 0; border-radius: 999px; background: var(--p-text); color: var(--p-bg); font: inherit; font-size: 13px; font-weight: 650; box-shadow: 0 8px 24px rgba(0,0,0,.18); cursor: pointer; animation: live-in .35s var(--ease-apple, ease) both; }
+.live-tracker__avatars { display: inline-flex; }
+.live-tracker__avatars > * + * { margin-inline-start: -6px; }
+.live-tracker__dot { width: 7px; height: 7px; border-radius: 50%; background: #34c759; box-shadow: 0 0 0 0 rgba(52,199,89,.6); animation: live-dot 1.6s ease-out infinite; }
+.live-tracker__chev { opacity: .7; transition: transform .2s; }
+.live-tracker.is-open .live-tracker__chev { transform: rotate(180deg); }
+.live-tracker__list { margin: 8px 0 0; padding: 6px; width: min(340px, calc(100vw - 32px)); list-style: none; border-radius: 18px; background: var(--p-surface); box-shadow: 0 0 0 1px var(--p-line), 0 16px 40px rgba(0,0,0,.18); animation: live-in .25s var(--ease-apple, ease) both; }
+.live-tracker__list button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px; border: 0; border-radius: 12px; background: transparent; color: var(--p-text); font: inherit; text-align: start; cursor: pointer; }
+.live-tracker__list button:hover { background: color-mix(in srgb, var(--p-text) 5%, transparent); }
+.live-tracker__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.live-tracker__text b { font-size: 13.5px; font-weight: 650; }
+.live-tracker__text small { font-size: 12.5px; color: var(--p-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.live-tracker__list time { font-size: 12px; color: var(--p-muted); font-variant-numeric: tabular-nums; }
+@keyframes live-in { from { opacity: 0; transform: translateY(-6px) scale(.97); } }
+@keyframes live-dot { 70% { box-shadow: 0 0 0 6px rgba(52,199,89,0); } 100% { box-shadow: 0 0 0 0 rgba(52,199,89,0); } }
+@media (max-width: 900px) { .live-tracker { top: calc(env(safe-area-inset-top, 0px) + 62px); } }
+@media (prefers-reduced-motion: reduce) { .live-tracker__pill, .live-tracker__list, .live-tracker__dot { animation: none; } }
