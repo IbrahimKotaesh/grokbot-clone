@@ -1,6 +1,7 @@
 import {AccessCodeSettings} from '../AccessCode';
 import { RulesEditor } from './RulesEditor';
 import { PlanSection } from './PlanSection';
+import { NotificationsSection } from './NotificationsSection';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Toolkit } from '@shared/types';
@@ -19,6 +20,7 @@ import { lang, langChoice, setLangChoice, t } from '../../lib/i18n';
 
 const SECTIONS: { id: AppSection; label: string }[] = [
   { id: 'general', label: t("General") },
+  { id: 'notifications', label: t("Notifications") },
   { id: 'computer', label: t("Computer") },
   { id: 'permissions', label: t("Permissions") },
   { id: 'apps', label: t("Connected apps") },
@@ -52,6 +54,7 @@ export function AppSettings() {
         <button type="button" className="app-settings__close icon-btn" onClick={close} aria-label={t("Close settings")} title={t("Close (Esc)")}><Icon name="close" opacity={0.8} /></button>
         <div className="app-settings__page">
           {section === 'general' && <GeneralSection />}
+          {section === 'notifications' && <NotificationsSection />}
           {section === 'computer' && <ComputerSection />}
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
