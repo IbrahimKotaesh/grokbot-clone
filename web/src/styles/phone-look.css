@@ -502,7 +502,8 @@ body { background: var(--p-bg); color: var(--p-text); font-family: var(--font-st
 
 /* A picture being drawn (2026-11-28): its frame is in the chat at the size it will have, soft colours drift under
    frosted glass, a light sweeps across and a line fills with the seconds. The picture then comes into focus. */
-.image-drawing { position: relative; width: min(var(--w, 340px), 100%); aspect-ratio: var(--ar, 1 / 1); max-height: 460px; border-radius: 18px; overflow: hidden; isolation: isolate; background: var(--p-raised); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 0 0 1px color-mix(in srgb, var(--p-text) 7%, transparent); animation: drawing-in .4s var(--ease-apple, ease) both; }
+.bubble-wrap:has(> .image-drawing) { flex: 1 1 auto; min-width: 0; }
+.image-drawing { position: relative; flex: none; width: var(--w, 340px); max-width: 100%; aspect-ratio: var(--ar, 1 / 1); max-height: 460px; border-radius: 18px; overflow: hidden; isolation: isolate; background: var(--p-raised); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 0 0 1px color-mix(in srgb, var(--p-text) 7%, transparent); animation: drawing-in .4s var(--ease-apple, ease) both; }
 .image-drawing__paint { position: absolute; inset: -20%; filter: blur(38px) saturate(1.2); opacity: .75; }
 .image-drawing__paint span { position: absolute; width: 60%; height: 60%; border-radius: 50%; animation: drawing-drift 7s ease-in-out infinite alternate; }
 .image-drawing__paint span:nth-child(1) { left: 5%; top: 8%; background: #7aa7ff; }
