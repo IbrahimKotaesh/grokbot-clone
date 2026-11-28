@@ -33,11 +33,14 @@ function foldRepeats(list: CalEvent[]): (CalEvent & { times: number; last?: numb
 }
 
 /** The week ahead: every routine run by every Bot, day by day. */
+/** Weeks already loaded this visit, by offset from this week: reopening the page shows them at once. */
+const calCache = new Map<number, CalEvent[]>();
+
 export function CalendarView() {
   const bots = useStore((s) => s.bots);
   const byId = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
   const [offset, setOffset] = useState(0);
-  const [events, setEvents] = useState<CalEvent[] | null>(null);
+  const [events, setEvents] = useState<CalEvent[] | null>(() => calCache.get(0) ?? null);
   // Compact by default: each day shows its first few runs and folds the rest; "Expand all" shows everything.
   const [expanded, setExpanded] = useState(() => { try { return localStorage.getItem('badr.calExpanded') === '1'; } catch { return false; } });
   const [openDays, setOpenDays] = useState<string[]>([]);
@@ -49,10 +52,14 @@ export function CalendarView() {
   const days = Array.from({ length: 7 }, (_, i) => new Date(start.getTime() + i * DAY));
   const end = new Date(start.getTime() + 7 * DAY);
 
+  // The last week seen shows at once (no blank page while it loads), and a refresh after a routine changes
+  // updates it in place instead of emptying the week and filling it again (that read as a glitch).
   useEffect(() => {
-    let on = true; setEvents(null);
+    let on = true;
+    const cached = calCache.get(offset);
+    if (cached) setEvents(cached); else setEvents(null);
     fetch(`/api/calendar?from=${start.getTime()}&to=${end.getTime()}`, { credentials: 'include' })
-      .then((r) => (r.ok ? r.json() : { events: [] })).then((d) => on && setEvents(d.events ?? [])).catch(() => on && setEvents([]));
+      .then((r) => (r.ok ? r.json() : { events: [] })).then((d) => { const list = d.events ?? []; calCache.set(offset, list); if (on) setEvents(list); }).catch(() => on && setEvents((cur) => cur ?? []));
     return () => { on = false; };
   }, [offset, v]);
   // On a phone the week is a list: open it at today instead of Monday.

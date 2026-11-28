@@ -1,34 +1,46 @@
 import { useEffect, useMemo, useState } from 'react';
-import { CalendarClock, ChevronRight, Clock, List, Network, Play, Plus, Zap } from 'lucide-react';
+import { ChevronDown, Pencil, Play, Plus, Sparkles, Zap } from 'lucide-react';
 import type { Bot, Routine } from '@shared/types';
 import { lang, t } from '../lib/i18n';
 import { BotAvatarFor } from '../avatar/BotAvatar';
 import { useStore, displayName } from '../store';
 import { useConfigUI, useVersion } from '../configStore';
 import { configApi } from '../lib/configApi';
-import { clock, relativeShort } from '../lib/time';
+import { relativeShort } from '../lib/time';
 import { Switch } from './config/ui';
 import { scheduleText } from '../lib/schedule';
 import { BlurWords } from '../lib/motion';
-import { WorkflowDiagram } from './WorkflowDiagram';
 import { Collapse } from './Collapse';
 import { api } from '../lib/api';
 
-const LS_CLOSED = 'badr.workflowClosed';
-const loc = lang === 'nl' ? 'nl-NL' : lang === 'ar' ? 'ar' : 'en-GB';
-const readClosed = (): string[] => { try { return JSON.parse(localStorage.getItem(LS_CLOSED) ?? '[]'); } catch { return []; } };
+const loc = lang === 'nl' ? 'nl-NL' : lang === 'ar' ? 'ar-u-nu-latn' : 'en-US'; // same clock as the schedule text (lib/schedule.ts)
 
-/** When it next runs, in a few words: "Today 08:00", "Tomorrow 08:00", or a date. */
-function nextLabel(ts: number | null) {
-  if (!ts) return null;
-  const d = new Date(ts), now = new Date();
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((day(d) - day(now)) / 86_400_000);
-  const when = diff === 0 ? t('Today') : diff === 1 ? t('Tomorrow') : d.toLocaleDateString(loc, { weekday: 'short', day: 'numeric', month: 'short' });
-  return `${when} ${clock(ts)}`;
+/** Routines already loaded this visit: reopening the page shows them at once instead of an empty page. */
+let cached: Routine[] | null = null;
+
+/** The time in the routine's own time zone, so it matches its description ("every day at 9:00"). */
+function clockIn(ts: number, tz: string) {
+  try { return new Date(ts).toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit', timeZone: tz || undefined }); }
+  catch { return new Date(ts).toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit' }); }
 }
 
-function AutomationRow({ r, onChange, bot }: { r: Routine; onChange: (r: Routine) => void; bot?: Bot }) {
+/** When it runs next, in a few words: "Today 9:00", "Tomorrow 9:00", "Friday 10:00". */
+function nextWhen(r: Routine) {
+  if (!r.nextRunAt) return '';
+  const tz = r.timezone || undefined;
+  const dayKey = (ts: number) => { try { return new Date(ts).toLocaleDateString('en-CA', { timeZone: tz }); } catch { return new Date(ts).toDateString(); } };
+  const today = dayKey(Date.now()), tomorrow = dayKey(Date.now() + 86_400_000), that = dayKey(r.nextRunAt);
+  let day: string;
+  if (that === today) day = t('Today');
+  else if (that === tomorrow) day = t('Tomorrow');
+  else if (r.nextRunAt - Date.now() < 7 * 86_400_000) { try { day = new Date(r.nextRunAt).toLocaleDateString(loc, { weekday: 'long', timeZone: tz }); } catch { day = ''; } }
+  else { try { day = new Date(r.nextRunAt).toLocaleDateString(loc, { day: 'numeric', month: 'short', timeZone: tz }); } catch { day = ''; } }
+  return `${day} ${clockIn(r.nextRunAt, r.timezone)}`.trim();
+}
+
+/** One routine: who runs it, what it is, when it runs next. Tap it to see exactly what the Bot will do. */
+function RoutineCard({ r, bot, onChange }: { r: Routine; bot: Bot; onChange: (r: Routine) => void }) {
+  const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [ran, setRan] = useState(false);
   const isEvent = r.schedule.startsWith('event:');
@@ -38,94 +50,52 @@ function AutomationRow({ r, onChange, bot }: { r: Routine; onChange: (r: Routine
     try { const { routine } = await configApi.setRoutine(r.id, on); onChange(routine); } catch { onChange(r); } finally { setBusy(false); }
   };
   const run = async () => { setBusy(true); try { await configApi.runRoutine(r.id); setRan(true); setTimeout(() => setRan(false), 2500); } finally { setBusy(false); } };
-  const next = r.enabled && !isEvent ? nextLabel(r.nextRunAt) : null;
+  const when = !r.enabled ? t('Off') : isEvent ? t('When it happens') : nextWhen(r);
   return (
-    <li className={`auto-row${r.enabled ? '' : ' is-off'}`}>
-      {bot && !isEvent && r.enabled && r.nextRunAt
-        ? <span className="auto-row__time">{clockIn(r.nextRunAt, r.timezone)}</span>
-        : <span className={`auto-row__icon${isEvent ? ' is-event' : ''}`} aria-hidden>{isEvent ? <Zap size={15} strokeWidth={2.2} /> : <Clock size={15} strokeWidth={2.2} />}</span>}
-      <span className="auto-row__text">
-        <b dir="auto">{r.name}</b>
-        {bot
-          ? <small className="auto-row__bot" dir="auto"><BotAvatarFor bot={bot} size={16} /><span>{displayName(bot)}</span><span>· {scheduleText(r)}</span></small>
-          : <small dir="auto">{scheduleText(r)}{next ? ` · ${t('Next')}: ${next}` : ''}{r.lastRunAt ? ` · ${t('Last ran {time}', { time: relativeShort(r.lastRunAt) })}` : ''}</small>}
-      </span>
-      <button type="button" className="auto-row__run" onClick={() => void run()} disabled={busy} title={t('Run now')} aria-label={t('Run {name} now', { name: r.name })}>
-        {ran ? t('Started') : <><Play size={13} strokeWidth={2.4} /> {t('Run now')}</>}
-      </button>
-      <Switch on={r.enabled} disabled={busy} onChange={(on) => void toggle(on)} label={r.enabled ? t('Turn off') : t('Turn on')} />
+    <li className={`rt-card${r.enabled ? '' : ' is-off'}${open ? ' is-open' : ''}`}>
+      <div className="rt-card__main">
+        <button type="button" className="rt-card__hit" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <span className="rt-card__avatar"><BotAvatarFor bot={bot} size={38} /></span>
+          <span className="rt-card__text">
+            <b dir="auto">{r.name}</b>
+            <small dir="auto">{isEvent && <Zap size={12} strokeWidth={2.4} />}{scheduleText(r)} · {displayName(bot)}</small>
+          </span>
+          <span className={`rt-card__when${isEvent ? ' is-event' : ''}`} dir="auto">{when}</span>
+          <ChevronDown size={16} strokeWidth={2.2} className="rt-card__chev" aria-hidden />
+        </button>
+        <Switch on={r.enabled} disabled={busy} onChange={(on) => void toggle(on)} label={r.enabled ? t('Turn off') : t('Turn on')} />
+      </div>
+      <Collapse open={open}>
+        <div className="rt-card__more">
+          {r.prompt && <p className="rt-card__prompt" dir="auto">{r.prompt}</p>}
+          <div className="rt-card__foot">
+            <span className="rt-card__last">{r.lastRunAt ? t('Last ran {time}', { time: relativeShort(r.lastRunAt) }) : t('Hasn’t run yet')}</span>
+            <span className="rt-card__actions">
+              <button type="button" className="rt-btn" onClick={() => void run()} disabled={busy}><Play size={13} strokeWidth={2.4} />{ran ? t('Started') : t('Run now')}</button>
+              <button type="button" className="rt-btn rt-btn--ghost" onClick={() => useConfigUI.getState().openBotSettings(bot.id, 'routines')}><Pencil size={13} strokeWidth={2.2} />{t('Edit')}</button>
+            </span>
+          </div>
+        </div>
+      </Collapse>
     </li>
   );
 }
 
-/** One Bot's automations, in a box that opens and closes. */
-function BotBox({ bot, items, open, onToggle, onChange }: { bot: Bot; items: Routine[]; open: boolean; onToggle: () => void; onChange: (r: Routine) => void }) {
-  const on = items.filter((r) => r.enabled).length;
-  return (
-    <section className={`auto-box${open ? ' is-open' : ''}`}>
-      <button type="button" className="auto-box__head" aria-expanded={open} onClick={onToggle}>
-        <ChevronRight size={16} strokeWidth={2.2} className="auto-box__chev" />
-        <BotAvatarFor bot={bot} size={30} />
-        <span className="auto-box__name" dir="auto">{displayName(bot)}</span>
-        <span className="auto-box__count">{t('{on} of {all} on', { on, all: items.length })}</span>
-      </button>
-      <Collapse open={open}>
-        <div className="auto-box__body">
-          <ul className="auto-list">{items.map((r) => <AutomationRow key={r.id} r={r} onChange={onChange} />)}</ul>
-          <button type="button" className="auto-box__settings" onClick={() => useConfigUI.getState().openBotSettings(bot.id, 'routines')}>{t('Edit in {name}’s settings', { name: bot.name })}</button>
-        </div>
-      </Collapse>
-    </section>
-  );
-}
-
-/** Workflow: everything your Bots do on their own (schedules and app triggers), grouped by Bot. */
-/** The time in the routine's own time zone, so it matches its description ("every day at 9:00"). */
-function clockIn(ts: number, tz: string) {
-  try { return new Date(ts).toLocaleTimeString(loc, { hour: 'numeric', minute: '2-digit', timeZone: tz || undefined }); } catch { return clock(ts); }
-}
-/** Day heading for the schedule: "Today", "Tomorrow", or the date. */
-function dayLabel(ts: number) {
-  const d = new Date(ts), now = new Date();
-  const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
-  const diff = Math.round((day(d) - day(now)) / 86_400_000);
-  return diff <= 0 ? t('Today') : diff === 1 ? t('Tomorrow') : d.toLocaleDateString(loc, { weekday: 'long', day: 'numeric', month: 'long' });
-}
-
-/** Everything that runs, by time: what's coming up today and the next days, what runs when something happens, what's off. */
-function ScheduleView({ list, bots, onChange }: { list: Routine[]; bots: Bot[]; onChange: (r: Routine) => void }) {
-  const botOf = (id: string) => bots.find((b) => b.id === id);
-  const upcoming = list.filter((r) => r.enabled && r.nextRunAt && !r.schedule.startsWith('event:')).sort((a, b) => a.nextRunAt! - b.nextRunAt!);
-  const events = list.filter((r) => r.enabled && r.schedule.startsWith('event:'));
-  const off = list.filter((r) => !r.enabled);
-  const days: { label: string; items: Routine[] }[] = [];
-  for (const r of upcoming) {
-    const label = dayLabel(r.nextRunAt!);
-    const last = days[days.length - 1];
-    if (last?.label === label) last.items.push(r); else days.push({ label, items: [r] });
-  }
-  const group = (title: string, items: Routine[], key: string) => items.length > 0 && (
-    <section key={key} className="sched-group">
-      <h2 className="sched-group__title">{title}</h2>
-      <ul className="auto-list sched-list">{items.map((r) => { const b = botOf(r.botId); return b ? <AutomationRow key={r.id} r={r} bot={b} onChange={onChange} /> : null; })}</ul>
-    </section>
-  );
-  return (
-    <div className="sched">
-      {days.map((d) => group(d.label, d.items, `day:${d.label}`))}
-      {group(t('When something happens'), events, 'events')}
-      {group(t('Turned off'), off, 'off')}
-    </div>
-  );
-}
+const EXAMPLES = [
+  'Every morning at 8, a short summary of my new emails',
+  'Every Friday at 10, remind me to call my family',
+  'Every weekday at 9, the three most important news items in my field',
+  'On the 1st of every month, a summary of my spending',
+];
 
 /** A new routine in plain words, handed to the Bot that will run it (it sets the time and confirms in its chat). */
-function NewRoutine({ bots, onClose }: { bots: Bot[]; onClose: () => void }) {
+function NewRoutine({ bots, initial, onClose }: { bots: Bot[]; initial: string; onClose: () => void }) {
   const choices = bots.filter((b) => b.kind !== 'room');
   const [botId, setBotId] = useState(choices.find((b) => b.isPrimary)?.id ?? choices[0]?.id ?? '');
-  const [text, setText] = useState('');
+  const [text, setText] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  useEffect(() => setText(initial), [initial]);
   const send = async () => {
     const msg = text.trim();
     if (!msg || !botId) return;
@@ -137,82 +107,82 @@ function NewRoutine({ bots, onClose }: { bots: Bot[]; onClose: () => void }) {
     } catch (e) { setError((e as Error).message || t('Message failed to send')); setBusy(false); }
   };
   return (
-    <div className="sched-new">
-      <label className="sched-new__row">
-        <span>{t('Who runs it')}</span>
-        <select value={botId} onChange={(e) => setBotId(e.target.value)} dir="auto">
-          {choices.map((b) => <option key={b.id} value={b.id}>{displayName(b)}</option>)}
-        </select>
-      </label>
-      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={3} dir="auto" autoFocus
-        placeholder={t('What, and when? For example: every weekday at 8 am, send me the top news.')}
-        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }} />
-      {error && <div className="notice is-error">{error}</div>}
-      <div className="sched-new__actions">
-        <button type="button" className="sched-new__ghost" onClick={onClose} disabled={busy}>{t('Cancel')}</button>
-        <button type="button" className="sched-new__go" onClick={() => void send()} disabled={busy || !text.trim()}>{busy ? t('Sending…') : t('Create routine')}</button>
+    <section className="rt-new" aria-label={t('New routine')}>
+      <div className="rt-new__label">{t('Who runs it')}</div>
+      <div className="rt-new__bots" role="radiogroup" aria-label={t('Who runs it')}>
+        {choices.map((b) => (
+          <button key={b.id} type="button" role="radio" aria-checked={b.id === botId} className={`rt-chip${b.id === botId ? ' is-on' : ''}`} onClick={() => setBotId(b.id)}>
+            <BotAvatarFor bot={b} size={22} /><span dir="auto">{b.name}</span>
+          </button>
+        ))}
       </div>
-    </div>
+      <div className="rt-new__label">{t('What, and when?')}</div>
+      <textarea value={text} onChange={(e) => setText(e.target.value)} rows={2} dir="auto" autoFocus
+        placeholder={t('For example: every weekday at 8 am, send me the top news.')}
+        onKeyDown={(e) => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) void send(); }} />
+      <div className="rt-new__examples">
+        {EXAMPLES.map((x) => <button key={x} type="button" className="rt-example" onClick={() => setText(t(x))} dir="auto">{t(x)}</button>)}
+      </div>
+      {error && <div className="notice is-error">{error}</div>}
+      <div className="rt-new__actions">
+        <button type="button" className="rt-btn rt-btn--ghost" onClick={onClose} disabled={busy}>{t('Cancel')}</button>
+        <button type="button" className="rt-btn rt-btn--primary" onClick={() => void send()} disabled={busy || !text.trim() || !botId}>{busy ? t('Sending…') : t('Create routine')}</button>
+      </div>
+    </section>
   );
 }
 
+/** Everything the Bots do on their own: what's coming up (by time), what runs when something happens, what's off. */
 export function WorkflowView() {
   const bots = useStore((s) => s.bots);
   const v = useVersion('routines');
-  const [list, setList] = useState<Routine[] | null>(null);
-  const [closed, setClosed] = useState<string[]>(readClosed);
-  // Two ways to look at it: a diagram of the flow, or the list of boxes. The choice is remembered.
-  // Three ways to look at it: by time (the schedule, the default), the list of boxes per Bot, or a diagram.
-  type Mode = 'schedule' | 'diagram' | 'list';
-  const [mode, setMode] = useState<Mode>(() => { try { const m = localStorage.getItem('badr.routinesMode'); return m === 'list' || m === 'diagram' ? m : 'schedule'; } catch { return 'schedule'; } });
-  const pick = (m: Mode) => { setMode(m); try { localStorage.setItem('badr.routinesMode', m); } catch { /* private window */ } };
-  const [adding, setAdding] = useState(false);
+  const [list, setList] = useState<Routine[] | null>(cached);
+  const [adding, setAdding] = useState<string | null>(null);
   useEffect(() => {
     let live = true;
-    fetch('/api/automations', { credentials: 'include' }).then((r) => (r.ok ? r.json() : { automations: [] })).then((d) => live && setList(d.automations ?? [])).catch(() => live && setList([]));
+    fetch('/api/automations', { credentials: 'include' }).then((r) => (r.ok ? r.json() : { automations: [] }))
+      .then((d) => { cached = d.automations ?? []; if (live) setList(cached); }).catch(() => live && setList((cur) => cur ?? []));
     return () => { live = false; };
   }, [v]);
-  const byBot = useMemo(() => {
-    const m = new Map<string, Routine[]>();
-    for (const r of list ?? []) m.set(r.botId, [...(m.get(r.botId) ?? []), r]);
-    return bots.filter((b) => m.has(b.id)).sort((a, b) => Number(b.isPrimary) - Number(a.isPrimary)).map((b) => ({ bot: b, items: m.get(b.id)! }));
-  }, [list, bots]);
-  const toggleBox = (id: string) => setClosed((cur) => { const next = cur.includes(id) ? cur.filter((x) => x !== id) : [...cur, id]; try { localStorage.setItem(LS_CLOSED, JSON.stringify(next)); } catch { /* private window */ } return next; });
-  const change = (r: Routine) => setList((cur) => (cur ?? []).map((x) => (x.id === r.id ? r : x)));
-  const total = list?.length ?? 0, on = list?.filter((r) => r.enabled).length ?? 0;
+  const change = (r: Routine) => setList((cur) => { const next = (cur ?? []).map((x) => (x.id === r.id ? r : x)); cached = next; return next; });
+  const botOf = useMemo(() => new Map(bots.map((b) => [b.id, b])), [bots]);
+  const mine = (list ?? []).filter((r) => botOf.has(r.botId));
+  const upcoming = mine.filter((r) => r.enabled && !r.schedule.startsWith('event:')).sort((a, b) => (a.nextRunAt ?? Infinity) - (b.nextRunAt ?? Infinity));
+  const events = mine.filter((r) => r.enabled && r.schedule.startsWith('event:'));
+  const off = mine.filter((r) => !r.enabled);
+  const on = upcoming.length + events.length;
+  const section = (title: string, items: Routine[]) => items.length > 0 && (
+    <section className="rt-section" key={title}>
+      <h2 className="rt-section__title">{title}<span>{items.length}</span></h2>
+      <ul className="rt-list">{items.map((r) => <RoutineCard key={r.id} r={r} bot={botOf.get(r.botId)!} onChange={change} />)}</ul>
+    </section>
+  );
 
   return (
-    <main className="chat page-view">
+    <main className="chat page-view rt-page">
       <header className="page-view__head page-view__head--row">
         <div>
-        <BlurWords as="h1" className="page-view__title" text={t('Routines')} />
-        <p className="page-view__sub">{list === null ? t('Loading…') : total ? t('{on} of {all} automations are on. Your Bots run them by themselves.', { on, all: total }) : t('Everything your Bots do on their own: on a schedule, or when something happens in your apps.')}</p>
+          <BlurWords as="h1" className="page-view__title" text={t('Routines')} />
+          <p className="page-view__sub">{list === null ? t('Loading…') : mine.length ? t('{on} of {all} are on. Your Bots do them by themselves, on time.', { on, all: mine.length }) : t('Things your Bots do by themselves, on a schedule.')}</p>
         </div>
-        <div className="sched-head">
-        <button type="button" className="sched-add" onClick={() => setAdding((a) => !a)} aria-expanded={adding}><Plus size={15} strokeWidth={2.4} />{t('New routine')}</button>
-        {total > 0 && (
-          <div className="seg" role="tablist" aria-label={t('View')}>
-            <button type="button" role="tab" aria-selected={mode === 'schedule'} className={mode === 'schedule' ? 'is-on' : ''} onClick={() => pick('schedule')}><CalendarClock size={14} strokeWidth={2.2} />{t('Schedule')}</button>
-            <button type="button" role="tab" aria-selected={mode === 'diagram'} className={mode === 'diagram' ? 'is-on' : ''} onClick={() => pick('diagram')}><Network size={14} strokeWidth={2.2} />{t('Diagram')}</button>
-            <button type="button" role="tab" aria-selected={mode === 'list'} className={mode === 'list' ? 'is-on' : ''} onClick={() => pick('list')}><List size={14} strokeWidth={2.2} />{t('List')}</button>
-          </div>
-        )}
-        </div>
+        {adding === null && <button type="button" className="rt-btn rt-btn--primary rt-add" onClick={() => setAdding('')}><Plus size={16} strokeWidth={2.4} />{t('New routine')}</button>}
       </header>
       <div className="page-view__scroll">
         <div className="page-view__inner">
-          {adding && <NewRoutine bots={bots} onClose={() => setAdding(false)} />}
-          {list !== null && total === 0 && !adding && (
-            <div className="cal-empty">
-              <b>{t('No automations yet')}</b>
-              <span>{t('Ask any Bot, like “every weekday at 8, send me the news” or “when an email from my bank arrives, summarize it”. It shows up here.')}</span>
-            </div>
+          {adding !== null && <NewRoutine bots={bots} initial={adding} onClose={() => setAdding(null)} />}
+          {list !== null && mine.length === 0 && adding === null && (
+            <section className="rt-empty">
+              <span className="rt-empty__icon" aria-hidden><Sparkles size={22} strokeWidth={2} /></span>
+              <b>{t('No routines yet')}</b>
+              <span>{t('A routine is something a Bot does by itself, on time. Pick one to start:')}</span>
+              <div className="rt-new__examples">
+                {EXAMPLES.map((x) => <button key={x} type="button" className="rt-example" onClick={() => setAdding(t(x))} dir="auto">{t(x)}</button>)}
+              </div>
+            </section>
           )}
-          {mode === 'schedule' && total > 0
-            ? <ScheduleView list={list ?? []} bots={bots} onChange={change} />
-            : mode === 'diagram' && total > 0
-            ? <WorkflowDiagram lanes={byBot} />
-            : byBot.map(({ bot, items }) => <BotBox key={bot.id} bot={bot} items={items} open={!closed.includes(bot.id)} onToggle={() => toggleBox(bot.id)} onChange={change} />)}
+          {section(t('Coming up'), upcoming)}
+          {section(t('When something happens'), events)}
+          {section(t('Turned off'), off)}
         </div>
       </div>
     </main>
