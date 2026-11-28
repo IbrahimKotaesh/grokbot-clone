@@ -709,3 +709,9 @@ body.is-bot-dragging .bot-list.is-empty .bot-list__drop { display: grid; place-i
 @keyframes live-dot { 70% { box-shadow: 0 0 0 6px rgba(52,199,89,0); } 100% { box-shadow: 0 0 0 0 rgba(52,199,89,0); } }
 @media (max-width: 900px) { .live-tracker { top: calc(env(safe-area-inset-top, 0px) + 62px); } }
 @media (prefers-reduced-motion: reduce) { .live-tracker__pill, .live-tracker__list, .live-tracker__dot { animation: none; } }
+/* Desktop: the tracker floats in the bottom corner (it sat on page titles at the top) and opens upwards. */
+@media (min-width: 901px) {
+  .live-tracker { top: auto; bottom: 22px; left: auto; right: 22px; transform: none; flex-direction: column-reverse; align-items: flex-end; }
+  .live-tracker__list { margin: 0 0 8px; }
+  .app.has-computer ~ .live-tracker, .app.has-computer .live-tracker { right: 22px; }
+}
