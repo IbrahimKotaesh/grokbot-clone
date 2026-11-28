@@ -103,6 +103,15 @@ function forOwnerText(text: string): string {
 const forOwner = (body: RowBody): RowBody =>
   body.type === 'message' && (body.role === 'assistant' || body.from?.kind === 'bot') && typeof body.text === 'string' ? { ...body, text: forOwnerText(body.text) } : body;
 
+/** Called when a Bot's reply is finished (long-messages.ts turns a long one into a Word file). */
+const finishedReplyListeners: ((botId: string, seq: number, text: string) => void)[] = [];
+export function onFinishedReply(fn: (botId: string, seq: number, text: string) => void) { finishedReplyListeners.push(fn); }
+function noteFinished(botId: string, row: Row | null) {
+  const b = row?.body;
+  if (!row || b?.type !== 'message' || b.role !== 'assistant' || b.streaming || b.files?.length || !b.text) return;
+  for (const fn of finishedReplyListeners) { try { fn(botId, row.seq, b.text); } catch { /* a listener never breaks a write */ } }
+}
+
 export function appendRow(botId: string, kind: RowKind, body: RowBody): Row {
   body = forOwner(body);
   if(body.type==='message'&&body.role==='assistant'&&isSilentPlaceholder(body.text))body={...body,text:''};
@@ -121,6 +130,7 @@ export function appendRow(botId: string, kind: RowKind, body: RowBody): Row {
   });
   const { userId, row } = tx();
   hub.emit(userId, { type: 'rows', botId, generation: row.generation, rows: [row] });
+  noteFinished(botId, row);
   return row;
 }
 
@@ -142,6 +152,7 @@ export function updateRow(botId: string, seq: number, body: RowBody): Row | null
   const res = tx();
   if (!res) return null;
   hub.emit(res.userId, { type: 'rows', botId, generation: res.row.generation, rows: [res.row] });
+  noteFinished(botId, res.row);
   return res.row;
 }
 

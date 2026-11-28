@@ -34,6 +34,7 @@ import { configApi } from './routes-config.js';
 import { startIdleWatcher } from './idle.js';
 import { startMemoryConsolidation } from './agent/memory.js';
 import { publicFilesApi } from './public-files.js';
+import './long-messages.js'; // long Bot replies become Word files
 
 if (!desSelfTest()) throw new Error('DES self-test failed');
 initSubagents();
