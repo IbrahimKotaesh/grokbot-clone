@@ -8,7 +8,7 @@ export type Theme = 'system' | 'light' | 'dark';
 /** The main column: a chat, the team's Workflow board, or the week's Calendar of routines. */
 export type View = 'home' | 'chat' | 'groups' | 'workflow' | 'calendar' | 'usage';
 export type BotSettingsTab = 'general' | 'skills' | 'memories' | 'routines' | 'library' | 'members';
-export type AppSection = 'notifications' | 'general' | 'computer' | 'permissions' | 'apps' | 'plan' | 'account';
+export type AppSection = 'notifications' | 'vault' | 'general' | 'computer' | 'permissions' | 'apps' | 'plan' | 'account';
 
 interface ConfigUI {
   botSettings: { botId: string; tab: BotSettingsTab } | null;

@@ -46,6 +46,10 @@ function open(sealed: string) {
   return Buffer.concat([d.update(data), d.final()]).toString('utf8');
 }
 
+/** For the Vault (vault.ts): the same encryption as API keys. */
+export const sealSecret = (plain: string) => seal(plain);
+export const openSecret = (sealed: string) => open(sealed);
+
 // ---------- lookups used by the agent runtimes ----------
 const safeId = (userId: string) => userId.replace(/[^\w-]/g, '_');
 export const codexHomeFor = (userId: string) => path.join(os.homedir(), '.local', 'grokbot-runtime', 'codex-home', safeId(userId));

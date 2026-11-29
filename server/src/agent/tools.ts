@@ -33,6 +33,7 @@ import type { ActivityKind } from '../types.js';
 import { Cron } from 'croner';
 import type {DesktopProof} from './desktop-proof.js';
 import { makePublicLink } from '../public-files.js';
+import { vaultTools, VAULT_SAFE } from '../vault.js';
 
 export interface ToolCtx {
   userId: string;
@@ -892,6 +893,7 @@ TOOLS.push(...(EMAIL_TOOLS as ToolDef[]));
 TOOLS.push(...(IMAGE_TOOLS as ToolDef[]));
 // browser_navigate opens Chrome through open_browser when it isn't running yet.
 TOOLS.push(...(browserTools((url, ctx) => TOOLS.find((t) => t.name === 'open_browser')!.impl({ url }, ctx), (ctx, x, y, action) => pointer(ctx, x, y, action)) as ToolDef[]));
+TOOLS.push(...(vaultTools((ctx, x, y, action) => pointer(ctx, x, y, action)) as ToolDef[]));
 export const toolMap = new Map(TOOLS.map((t) => [t.name, t]));
 
 export function functionSchemas() {
@@ -947,7 +949,7 @@ export function policyKeys(toolName: string, args: any): string[] {
 /** Sites that block plain page fetches for bots; read_page opens these in the bot's browser straight away. */
 const BROWSER_FIRST = /^https?:\/\/([a-z0-9-]+\.)*(linkedin\.com|indeed\.(com|nl)|glassdoor\.[a-z.]+|facebook\.com|instagram\.com|x\.com|twitter\.com)(\/|$)/i;
 
-const SAFE_LOCAL = new Set([...OFFICE_READS,...EMAIL_SAFE,...IMAGE_SAFE,...BROWSER_READS,'react_to_message','search_email','read_email','team_updates','read_page','update_plan','report_suspicious_content','update_memory','search_conversation','notify_user','read_file','view_photo','computer_screenshot','recall','remember','list_routines','list_event_triggers','list_subagents','stay_silent','ask_user','request_app_connection']);
+const SAFE_LOCAL = new Set([...VAULT_SAFE,...OFFICE_READS,...EMAIL_SAFE,...IMAGE_SAFE,...BROWSER_READS,'react_to_message','search_email','read_email','team_updates','read_page','update_plan','report_suspicious_content','update_memory','search_conversation','notify_user','read_file','view_photo','computer_screenshot','recall','remember','list_routines','list_event_triggers','list_subagents','stay_silent','ask_user','request_app_connection']);
 const METADATA = new Set(['COMPOSIO_SEARCH_TOOLS','COMPOSIO_GET_TOOL_SCHEMAS','COMPOSIO_MANAGE_CONNECTIONS','COMPOSIO_WAIT_FOR_CONNECTIONS']);
 export function policyFor(userId: string, toolName: string, args: any, botId?: string): { decision: Decision; key: string; toolkit?: string; title: string; requiresFreshApproval?: boolean; safetyReason?: string; safe?: boolean } {
   if(toolName === 'connected_apps' && args?.operation === 'execute') {

@@ -5,6 +5,8 @@ import { api, connectApp } from '../../lib/api';
 import { useStore } from '../../store';
 import { Icon } from '../Icon';
 import { ToolkitLogo } from '../ToolkitLogo';
+import { Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react';
+import { useConfigUI } from '../../configStore';
 
 type Card<K extends CardBody['card']> = Extract<CardBody, { card: K }>;
 
@@ -20,7 +22,7 @@ function useBusy() {
 
 const prettyTool = (s: string) => s.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 /** Badr's own tools by a name people know. */
-const LOCAL_TOOL: Record<string, string> = { run_python: 'Python', shell: t('Terminal'), browser_run_js: t('Browser'), send_email: t('Email'), public_link: t('Public link') };
+const LOCAL_TOOL: Record<string, string> = { run_python: 'Python', shell: t('Terminal'), browser_run_js: t('Browser'), send_email: t('Email'), public_link: t('Public link'), sign_in: t('Vault') };
 /** The server writes the card in English ("Badr wants to: Run Python code on its computer"): show it in the reader's language. */
 const cardTitle = (title: string) => { const m = /^(.+?) wants to: ([\s\S]+)$/.exec(title); return m ? `${t('{name} wants to', { name: t(m[1]) })}: ${t(m[2])}` : t(title); };
 const KNOWN: Record<string, string> = { github: t("GitHub"), gitlab: t("GitLab"), hubspot: 'HubSpot', linkedin: 'LinkedIn', youtube: t("YouTube"), clickup: 'ClickUp', googledocs: t("Google Docs"), googledrive: t("Google Drive"), googlesheets: t("Google Sheets"), googlecalendar: t("Google Calendar"), googletasks: t("Google Tasks"), googlemeet: 'Google Meet' };
@@ -212,6 +214,77 @@ export function CardRow({ row }: { row: Row }) {
     case 'question': return <QuestionCard row={row} body={b} />;
     case 'connect': return <ConnectCard row={row} body={b} />;
     case 'draft': return <DraftCard body={b} />;
+    case 'login': return <LoginCard row={row} body={b} />;
     default: return null;
   }
+}
+
+// ---------------- secure login form (the Vault) ----------------
+/**
+ * A Bot needs a website login: the owner types it here (or lets their password manager fill it). Badr keeps it in
+ * the Vault, or for this chat only, and types it into that site for the Bot, which never sees it.
+ */
+export function LoginCard({ row, body }: { row: Row; body: Card<'login'> }) {
+  const { busy, error, run } = useBusy();
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [totp, setTotp] = useState('');
+  const [withCode, setWithCode] = useState(false);
+  const [show, setShow] = useState(false);
+  const [save, setSave] = useState(true);
+  const site = body.site;
+  if (body.status !== 'pending') {
+    return (
+      <div className="card login-card is-resolved">
+        <div className="card__head">
+          <span className="login-card__lock" aria-hidden><Lock size={16} /></span>
+          <div className="card__titles">
+            <div className="card__title">{body.status === 'added' ? t('Login for {site} added', { site }) : t('Skipped the {site} login', { site })}</div>
+            {body.status === 'added' && <div className="card__sub">{body.saved ? t('Kept in your Vault') : t('For this chat only, for 24 hours')}</div>}
+          </div>
+        </div>
+      </div>
+    );
+  }
+  const submit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!password) return;
+    void run('save', async () => { await api.submitLogin(row.botId, row.seq, { username, password, totp: withCode ? totp : '', save, generation: row.generation }); setPassword(''); setTotp(''); });
+  };
+  return (
+    <form className="card login-card" onSubmit={submit} autoComplete="on">
+      <div className="card__head">
+        <span className="login-card__lock" aria-hidden><Lock size={16} /></span>
+        <div className="card__titles">
+          <div className="card__title">{t('Sign in to {site}', { site })}</div>
+          {body.reason && <div className="card__sub" dir="auto">{body.reason}</div>}
+        </div>
+      </div>
+      <div className="login-card__body">
+        <label className="login-card__field"><span>{t('Email or username')}</span>
+          <input className="text-input" name="username" autoComplete="username" value={username} onChange={(e) => setUsername(e.target.value)} dir="ltr" spellCheck={false} />
+        </label>
+        <label className="login-card__field"><span>{t('Password')}</span>
+          <span className="vault-pw">
+            <input className="text-input" name="password" type={show ? 'text' : 'password'} autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} dir="ltr" required spellCheck={false} />
+            <button type="button" className="vault-pw__eye" onClick={() => setShow(!show)} aria-label={show ? t('Hide password') : t('Show password')}>{show ? <EyeOff size={16} /> : <Eye size={16} />}</button>
+          </span>
+        </label>
+        {withCode ? (
+          <label className="login-card__field"><span>{t('Authenticator key')} <em>{t('optional')}</em></span>
+            <input className="text-input" name="totp" autoComplete="off" value={totp} onChange={(e) => setTotp(e.target.value)} dir="ltr" spellCheck={false} placeholder="JBSW Y3DP EHPK 3PXP" />
+          </label>
+        ) : (
+          <button type="button" className="link-btn login-card__more" onClick={() => setWithCode(true)}>{t('Add an authenticator key, so two-step codes fill themselves')}</button>
+        )}
+        <label className="login-card__save"><input type="checkbox" checked={save} onChange={(e) => setSave(e.target.checked)} /> <span>{t('Keep it in my Vault')}</span></label>
+        <p className="login-card__note"><ShieldCheck size={14} aria-hidden /> <span>{t('Only for {site}. Badr types it into the site for your Bot; the Bot never sees it.', { site })} <button type="button" className="link-btn" onClick={() => useConfigUI.getState().openAppSettings('vault')}>{t('Vault')}</button></span></p>
+      </div>
+      <div className="card__actions">
+        <button type="button" className="btn btn--secondary" disabled={!!busy} onClick={() => run('skip', () => api.dismiss(row.botId, row.seq, row.generation))}>{t('Skip')}</button>
+        <button type="submit" className="btn btn--primary" disabled={!!busy || !password}>{busy === 'save' ? t('Saving…') : t('Save and continue')}</button>
+      </div>
+      {error && <div className="card__error">{error}</div>}
+    </form>
+  );
 }

@@ -4,6 +4,9 @@ import {disableDevicePush} from './push';
 import type { Bot, BotChat, ComputerState, LiveState, Routine, Row, Toolkit, User } from '@shared/types';
 import { fetchThroughRestart } from './fetch-retry';
 
+/** A Vault login as the app sees it: never the password or the authenticator key. */
+export interface VaultItem { id: string; site: string; url: string; label: string; username: string; hasCode: boolean; botIds: string[] | null; createdAt: number; usedAt: number | null }
+
 export class ApiError extends Error {
   constructor(public status: number, message: string) { super(message); }
 }
@@ -64,6 +67,12 @@ export const api = {
   fresh: (id: string) => req<{ ok: true }>('POST', `/bots/${id}/fresh`),
 
   approve: (approvalId: string, decision: 'allow' | 'always' | 'deny') => req<{ ok: true }>('POST', `/approvals/${approvalId}`, { decision }),
+  submitLogin: (id: string, seq: number, body: { username: string; password: string; totp?: string; save: boolean; generation?: number }) => req<{ ok: true }>('POST', `/bots/${id}/cards/${seq}/login`, body),
+  vaultList: () => req<{ items: VaultItem[] }>('GET', '/vault'),
+  vaultAdd: (body: { url: string; username: string; password: string; totp?: string; botIds: string[] | null }) => req<{ item: VaultItem }>('POST', '/vault', body),
+  vaultUpdate: (id: string, body: { username?: string; password?: string; totp?: string; botIds?: string[] | null }) => req<{ item: VaultItem }>('PUT', `/vault/${id}`, body),
+  vaultRemove: (id: string) => req<{ ok: true }>('DELETE', `/vault/${id}`),
+  vaultImport: (rows: Record<string, string>[]) => req<{ added: number; skipped: number }>('POST', '/vault/import', { rows }),
   answer: (id: string, seq: number, answer: string,generation?:number) => req<{ ok: true }>('POST', `/bots/${id}/cards/${seq}/answer`, { answer,generation,...executionEnvironment() }),
   dismiss: (id: string, seq: number,generation?:number) => req<{ ok: true }>('POST', `/bots/${id}/cards/${seq}/dismiss`,{generation}),
 

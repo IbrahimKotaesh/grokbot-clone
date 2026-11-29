@@ -135,6 +135,20 @@ def key(tab, k):
     tab.call("Input.dispatchKeyEvent", down)
     tab.call("Input.dispatchKeyEvent", {"type": "keyUp", "key": k, "code": k, "windowsVirtualKeyCode": vk})
 
+VAULT_FIND = r"""(() => {
+  const vis = (el) => { const r = el.getBoundingClientRect(); if (r.width < 1 || r.height < 1) return false; const s = getComputedStyle(el); return s.visibility !== 'hidden' && s.display !== 'none'; };
+  document.querySelectorAll('[data-fino-vault]').forEach((e) => e.removeAttribute('data-fino-vault'));
+  const ins = [...document.querySelectorAll('input')].filter((e) => !e.disabled && !e.readOnly && !['hidden', 'submit', 'button', 'checkbox', 'radio', 'file', 'image', 'reset', 'range', 'color'].includes(e.type) && vis(e));
+  const txt = (e) => [e.name, e.id, e.placeholder, e.getAttribute('aria-label'), e.autocomplete, e.labels && e.labels[0] ? e.labels[0].innerText : ''].join(' ').toLowerCase();
+  const pw = ins.find((e) => e.type === 'password' && !/new-password|confirm|repeat|retype/.test(txt(e)));
+  const otp = pw ? null : ins.find((e) => e.type !== 'email' && (e.autocomplete === 'one-time-code' || /otp|totp|2fa|mfa|one.?time|verification|security code|auth.*code|\bcode\b|رمز|الكود/.test(txt(e))));
+  let user = ins.find((e) => e !== pw && e !== otp && e.type !== 'password' && (e.autocomplete === 'username' || e.autocomplete === 'email' || e.type === 'email' || /user|e-?mail|login|identifier|account|phone|mobile|البريد|المستخدم|الهاتف/.test(txt(e))));
+  if (!user && pw) { const i = ins.indexOf(pw); user = ins.slice(0, i).reverse().find((e) => ['text', 'email', 'tel', ''].includes(e.type)) || null; }
+  if (otp) { user = null; otp.setAttribute('data-fino-vault', 'code'); }
+  if (pw) pw.setAttribute('data-fino-vault', 'password');
+  if (user) user.setAttribute('data-fino-vault', 'username');
+  return { pw: !!pw, otp: !!otp, user: !!user, userValue: user ? String(user.value || '') : '' };
+})()"""
 POINTS = []
 ts = tabs()
 op = A["op"]
@@ -207,6 +221,32 @@ if op == "js":
     out(value=v, url=tab.js("location.href"))
 if op == "probe":
     out(info=tab.js("(() => { const e = %s; if (!e) return null; const b = e.closest('button,input[type=submit],input[type=button],input[type=image],a,[role=button],summary,label') || e; const text = (b.innerText || b.value || b.getAttribute('aria-label') || b.title || '').trim().replace(/\\s+/g, ' ').slice(0, 80); const submit = (b.tagName === 'BUTTON' && !!b.form && (b.getAttribute('type') || 'submit') === 'submit') || (b.tagName === 'INPUT' && ['submit', 'image'].includes(b.type)); const form = e.form || e.closest?.('form'); const s = form && form.querySelector('button[type=submit],button:not([type]),input[type=submit]'); return {text, submit, formSubmit: s ? (s.innerText || s.value || '').trim().slice(0, 80) : ''}; })()" % el(A["ref"])), url=tab.js("location.href"), title=tab.js("document.title"), pay=bool(tab.js("!!document.querySelector('input[autocomplete^=\"cc-\"],input[name*=\"cvc\" i],input[name*=\"cvv\" i],iframe[src*=\"stripe\"],iframe[src*=\"adyen\"],iframe[src*=\"paypal\"]')")))
+if op == "vault_fill":
+    # The Vault (vault.ts): type a saved login into the page. Only on its own site; values never come back out.
+    host = str(tab.js("location.hostname") or "").lower().rstrip(".")
+    base = A["site"]
+    if not (host == base or host.endswith("." + base)): out(error="WRONG_SITE:" + host)
+    found = tab.js(VAULT_FIND)
+    filled = []
+    def put(which, value):
+        r = tab.js("(() => { const e = document.querySelector('[data-fino-vault=\"%s\"]'); if (!e) return null; e.scrollIntoView({block: 'center'}); e.focus(); if (e.select) e.select(); const b = e.getBoundingClientRect(); return {sx: Math.round(window.screenX + Math.max(0, (window.outerWidth - window.innerWidth) / 2) + b.left + b.width / 2), sy: Math.round(window.screenY + (window.outerHeight - window.innerHeight) + b.top + b.height / 2)}; })()" % which)
+        if not r: return
+        POINTS.append({"x": r["sx"], "y": r["sy"]}); time.sleep(0.1)
+        tab.call("Input.insertText", {"text": value})
+        tab.js("(() => { const e = document.querySelector('[data-fino-vault=\"%s\"]'); e.dispatchEvent(new Event('input', {bubbles: true})); e.dispatchEvent(new Event('change', {bubbles: true})); })()" % which)
+        filled.append(which)
+    if found["otp"] and not found["pw"]:
+        if not A.get("code"): out(need_code=True, page=snapshot(tab, "", True, 2500))
+        put("code", A["code"])
+    else:
+        if found["user"] and A.get("username") and found["userValue"].strip().lower() != A["username"].strip().lower(): put("username", A["username"])
+        if found["pw"]: put("password", A["password"])
+    if not filled:
+        # The email is already in its box on a step-by-step sign-in: just go on to the next step.
+        if found["user"] and A.get("username") and found["userValue"].strip().lower() == A["username"].strip().lower(): filled.append("username")
+        else: out(nothing=True, page=snapshot(tab, "", True, 2500))
+    key(tab, "Enter"); settle(tab, 10)
+    out(filled=filled, page=snapshot(tab, "", True, 2500), points=POINTS)
 out(error="unknown op")
 `;
 
@@ -258,7 +298,7 @@ const host = (u: string) => { try { return new URL(u).host; } catch { return u.s
 /** Built with a starter that opens Chrome when it isn't running yet (open_browser, from tools.ts). */
 export type Pointer = (ctx: any, x: number, y: number, action: 'move' | 'click') => void;
 /** Shows the bot's mouse gliding to each element it clicks or fills, so the owner sees the work happen. */
-async function glide(ctx: any, points: { x: number; y: number }[] | undefined, pointer: Pointer, click: boolean) {
+export async function glide(ctx: any, points: { x: number; y: number }[] | undefined, pointer: Pointer, click: boolean) {
   for (const [i, p] of (points ?? []).entries()) {
     pointer(ctx, p.x, p.y, click && i === (points!.length - 1) ? 'click' : 'move');
     if (i < points!.length - 1) await new Promise((r) => setTimeout(r, 220));

@@ -715,3 +715,49 @@ body.is-bot-dragging .bot-list.is-empty .bot-list__drop { display: grid; place-i
   .live-tracker__list { margin: 0 0 8px; }
   .app.has-computer ~ .live-tracker, .app.has-computer .live-tracker { right: 22px; }
 }
+
+/* The Vault: Settings page and the secure login form in chat (2026-11-29) */
+.vault-toolbar { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 6px; }
+.vault-toolbar .cfg-btn { display: inline-flex; align-items: center; gap: 6px; }
+.vault-help { margin: 0 0 16px; font-size: 12.5px; line-height: 1.45; color: var(--p-muted, var(--color-text-secondary)); }
+.vault-note { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 14px; padding: 10px 12px; border-radius: 12px; font-size: 13px; line-height: 1.45; background: color-mix(in srgb, #34c759 12%, transparent); }
+.vault-note svg { flex: none; margin-top: 1px; color: #248a3d; }
+.vault-card { padding: 4px 0; margin-bottom: 16px; }
+.vault-row { padding: 12px 16px; }
+.vault-row + .vault-row { border-top: 1px solid var(--p-line, var(--color-border-tertiary)); }
+.vault-row__main { display: flex; align-items: center; gap: 12px; }
+.vault-row__mark { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; font-weight: 700; font-size: 15px; background: color-mix(in srgb, var(--p-text, #000) 7%, transparent); }
+.vault-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.vault-row__text b { font-size: 14px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.vault-row__text small { font-size: 12.5px; color: var(--p-muted, var(--color-text-secondary)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: start; }
+.vault-row__badge { flex: none; display: inline-flex; align-items: center; gap: 3px; height: 22px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 650; background: color-mix(in srgb, #34c759 14%, transparent); color: #248a3d; }
+.vault-row__actions { flex: none; display: flex; gap: 6px; }
+.vault-form { display: flex; flex-direction: column; gap: 12px; padding: 14px 16px 4px; }
+.vault-row .vault-form { padding: 14px 0 2px 46px; }
+[dir='rtl'] .vault-row .vault-form { padding: 14px 46px 2px 0; }
+.vault-form__field, .login-card__field { display: flex; flex-direction: column; gap: 5px; font-size: 13px; font-weight: 600; }
+.vault-form__field em, .login-card__field em { font-style: normal; font-weight: 500; color: var(--p-muted, var(--color-text-secondary)); }
+.vault-form__field small { font-weight: 500; font-size: 12px; line-height: 1.4; color: var(--p-muted, var(--color-text-secondary)); }
+.vault-form__field .text-input, .login-card__field .text-input { width: 100%; font-weight: 500; }
+.vault-form__actions { display: flex; justify-content: flex-end; gap: 8px; padding-bottom: 10px; }
+.vault-pw { position: relative; display: block; }
+.vault-pw .text-input { padding-inline-end: 40px; }
+.vault-pw__eye { position: absolute; inset-inline-end: 6px; top: 50%; transform: translateY(-50%); width: 30px; height: 30px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; color: var(--p-muted, var(--color-text-secondary)); cursor: pointer; }
+.vault-pw__eye:hover { background: color-mix(in srgb, var(--p-text, #000) 6%, transparent); }
+.vault-bots { display: flex; flex-wrap: wrap; gap: 6px; }
+.vault-chip { height: 30px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--p-line, var(--color-border-tertiary)); background: transparent; color: inherit; font: inherit; font-size: 13px; font-weight: 550; cursor: pointer; }
+.vault-chip.is-on { background: var(--p-text, #111); border-color: var(--p-text, #111); color: var(--p-bg, #fff); }
+.vault-empty { display: flex; flex-direction: column; align-items: center; text-align: center; gap: 6px; padding: 36px 20px; border-radius: 18px; border: 1px dashed var(--p-line, var(--color-border-tertiary)); }
+.vault-empty__icon { width: 46px; height: 46px; border-radius: 14px; display: grid; place-items: center; background: color-mix(in srgb, var(--p-text, #000) 6%, transparent); margin-bottom: 4px; }
+.vault-empty b { font-size: 15px; }
+.vault-empty p { margin: 0; max-width: 380px; font-size: 13px; line-height: 1.5; color: var(--p-muted, var(--color-text-secondary)); }
+@media (max-width: 600px) { .vault-row__main { flex-wrap: wrap; } .vault-row__actions { width: 100%; padding-inline-start: 46px; } .vault-row .vault-form, [dir='rtl'] .vault-row .vault-form { padding-inline: 0; } }
+.login-card { max-width: 420px; }
+.login-card__lock { flex: none; width: 34px; height: 34px; border-radius: 10px; display: grid; place-items: center; background: color-mix(in srgb, #34c759 14%, transparent); color: #248a3d; }
+.login-card__body { display: flex; flex-direction: column; gap: 10px; padding: 10px 16px 0; }
+.login-card__more { align-self: flex-start; font-size: 12.5px; text-align: start; }
+.login-card__save { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 550; cursor: pointer; }
+.login-card__save input { width: 16px; height: 16px; accent-color: #34c759; }
+.login-card__note { display: flex; align-items: flex-start; gap: 6px; margin: 0; font-size: 12px; line-height: 1.45; color: var(--p-muted, var(--color-text-secondary)); }
+.login-card__note svg { flex: none; margin-top: 2px; color: #248a3d; }
+.login-card__note .link-btn { font-size: 12px; }

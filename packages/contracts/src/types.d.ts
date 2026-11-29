@@ -213,6 +213,16 @@ export type CardBody =
     }
   | {
       type: "card";
+      card: "login";
+      /** The website, e.g. "instagram.com". */
+      site: string;
+      reason: string;
+      status: "pending" | "added" | "dismissed";
+      /** Kept in the Vault (true) or only for this chat. */
+      saved?: boolean;
+    }
+  | {
+      type: "card";
       card: "draft";
       channel: "email" | "slack" | "message";
       to: string;

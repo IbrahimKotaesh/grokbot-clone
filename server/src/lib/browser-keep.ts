@@ -17,7 +17,8 @@ os.makedirs(os.path.dirname(p),exist_ok=True)
 try: d=json.load(open(p))
 except Exception: d={}
 d.setdefault("session",{})["restore_on_startup"]=1
-r=d.setdefault("profile",{}); r["exit_type"]="Normal"; r["exited_cleanly"]=True
+r=d.setdefault("profile",{}); r["exit_type"]="Normal"; r["exited_cleanly"]=True; r["password_manager_enabled"]=False
+d["credentials_enable_service"]=False
 json.dump(d,open(p,"w"))' ${profile} 2>/dev/null || true`;
 }
 

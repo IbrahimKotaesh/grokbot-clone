@@ -20,6 +20,7 @@ import {createChat,listChats,renameChat,validChat,ensureChats} from './chats.js'
 import {invalidateProviderSession} from './agent/context.js';
 import {queueAutomaticMemory} from './agent/automatic-memory.js';
 import { pushApi } from './notifications.js';
+import { vaultApi, addLoginFromForm } from './vault.js';
 import { issueNativeTicket, redeemNativeTicket, validChallenge,issueConnectionTicket,redeemConnectionTicket } from './lib/native-auth.js';
 import './attachments.js';
 import { validateDocuments,extractDocuments,saveDocuments } from './documents.js';
@@ -510,12 +511,27 @@ api.post('/bots/:id/cards/:seq/answer',async c=>{
   enqueue(b.id,{type:'user',generation,desktopTarget,text:`[Answer to "${row.body.question}"] ${answer}`});return c.json({ok:true});
  });
 });
+// A Bot's secure login form (the Vault): the owner types it here; the Bot is told it's ready, never what it is.
+api.post('/bots/:id/cards/:seq/login',async c=>{
+ const b=ownBot(c.get('user').id,c.req.param('id'));if(!b)return c.json({error:'not found'},404);
+ const input=await c.req.json().catch(()=>({})),generation=input.generation??b.generation;if(!validChat(b.id,generation))return c.json({error:'Chat not found.'},404);
+ return inChat(b.id,generation,()=>{
+  const row=getRow(b.id,Number(c.req.param('seq')));
+  if(!row||row.body.type!=='card'||row.body.card!=='login'||row.body.status!=='pending')return c.json({error:'This form was already used.'},400);
+  const site=row.body.site;
+  try{addLoginFromForm(c.get('user').id,b.id,site,{username:input.username,password:input.password,totp:input.totp,save:!!input.save});}catch(e){return c.json({error:(e as Error).message},400);}
+  updateRow(b.id,row.seq,{...row.body,status:'added',saved:!!input.save});
+  enqueue(b.id,{type:'system',generation,text:`The owner added the ${site} login ${input.save?'to the Vault':'for this chat'}. Continue where you were: open the ${site} sign-in page if it isn't open, then call sign_in with site "${site}".`});
+  return c.json({ok:true});
+ });
+});
 api.post('/bots/:id/cards/:seq/dismiss',async c=>{
  const b=ownBot(c.get('user').id,c.req.param('id'));if(!b)return c.json({error:'not found'},404);
  const input=await c.req.json().catch(()=>({})),generation=input.generation??b.generation;if(!validChat(b.id,generation))return c.json({error:'Chat not found.'},404);
  return inChat(b.id,generation,()=>{const row=getRow(b.id,Number(c.req.param('seq')));if(!row||row.body.type!=='card')return c.json({error:'not a card'},400);
   updateRow(b.id,row.seq,{...row.body,status:row.body.card==='connect'?'skipped':'dismissed'} as any);
-  if(row.body.card==='connect')enqueue(b.id,{type:'system',generation,text:`The user skipped connecting ${row.body.toolkitName}. Continue without it.`});return c.json({ok:true});
+  if(row.body.card==='connect')enqueue(b.id,{type:'system',generation,text:`The user skipped connecting ${row.body.toolkitName}. Continue without it.`});
+  if(row.body.card==='login')enqueue(b.id,{type:'system',generation,text:`The owner skipped the ${row.body.site} login form. Don't ask again now; continue without signing in, or tell them what you couldn't do.`});return c.json({ok:true});
  });
 });
 
@@ -880,3 +896,4 @@ api.route('/credentials', credentialsApi);
 api.route('/claude-code', claudeCodeApi);
 api.route('/account', accountApi);
 api.route('/push',pushApi);
+api.route('/vault',vaultApi);
