@@ -3,6 +3,8 @@
 // keeps a login for that Bot only (or in the Vault when the owner ticks it).
 //   DB_PATH=:memory: node --env-file=.env tests/vault.mjs
 import assert from 'node:assert/strict';
+// A throwaway key, so the test never writes a key file next to an in-memory database (the repo folder).
+process.env.CREDENTIALS_KEY = 'ab'.repeat(32);
 const { db } = await import('../server/dist/db.js');
 await import('../server/dist/routes.js');
 const v = await import('../server/dist/vault.js');

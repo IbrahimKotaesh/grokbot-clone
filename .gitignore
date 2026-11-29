@@ -36,3 +36,5 @@ ios/**/DerivedData/
 access-secret.json
 access-secret.json.*.tmp
 agent-eval-results.json
+
+credentials-key
