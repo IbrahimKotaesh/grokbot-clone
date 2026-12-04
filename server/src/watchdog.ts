@@ -152,7 +152,8 @@ export function turnFailed(userId: string, botId: string, provider: string, mess
 
 // ---------- the sweep ----------
 
-let lastSweep = now() - 10 * 60_000;
+// The first sweep looks back a day, so Bots that already grew too big get a fresh session before their next message.
+let lastSweep = now() - 24 * 3600_000;
 const seenTools = new Set<string>();
 let orgoCheckedAt = 0;
 export const status: { orgo?: { balanceCents: number; tier: string; at: number } } = {};
