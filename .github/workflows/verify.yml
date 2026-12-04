@@ -52,6 +52,11 @@ jobs:
         env:
           SESSION_SECRET: ci-photo-test-value
           DB_PATH: ':memory:'
+      - run: node tests/watchdog.mjs
+        env:
+          SESSION_SECRET: ci-watchdog-test-value
+          CREDENTIALS_KEY: abababababababababababababababababababababababababababababababab
+          DB_PATH: ':memory:'
       - run: node tests/create-bot.mjs
         env:
           SESSION_SECRET: ci-bot-test-value

@@ -1,6 +1,7 @@
 import { apiKeyFor, sharedLoginAllowed } from '../credentials.js';
 import { currentTurn } from '../lib/turn-id.js';
 import { TurnMeter } from '../usage-meter.js';
+import { checkContext } from '../watchdog.js';
 import { raceAbort } from '../lib/abort.js';
 import { claudeHomeIfConnected } from '../claude-login.js';
 import {localDesktopTarget} from '../desktop-device.js';
@@ -75,7 +76,7 @@ export async function claudeTurn(botId: string, text: string, signal: AbortSigna
   for (const key of ['ANTHROPIC_API_KEY','ANTHROPIC_AUTH_TOKEN','CLAUDE_CODE_USE_BEDROCK','CLAUDE_CODE_USE_VERTEX','CLAUDE_CODE_USE_FOUNDRY']) delete childEnv[key];
   if (userKey) childEnv.ANTHROPIC_API_KEY = userKey;
   if (userHome) childEnv.CLAUDE_CONFIG_DIR = userHome;
-  let seq:number|null=null, answer='', wrote=false, completed=false;
+  let seq:number|null=null, answer='', wrote=false, completed=false, context=0;
   let lastFlush=0;
   const flush = (streaming:boolean) => {
     const body = {type:'message' as const,role:'assistant' as const,text:answer,streaming};
@@ -112,6 +113,9 @@ export async function claudeTurn(botId: string, text: string, signal: AbortSigna
         if(seq===null || Date.now()-lastFlush>60) flush(true);
       }
       if(message.type==='assistant') {
+        // How much history this model call carried (all input, cached or not): kept small by checkContext below.
+        const mu:any=(message.message as any).usage;
+        if(mu) context=(mu.input_tokens??0)+(mu.cache_read_input_tokens??0)+(mu.cache_creation_input_tokens??0);
         const full=message.message.content.filter((c:any)=>c.type==='text').map((c:any)=>c.text).join('\n');
         if(full) {answer=full;flush(false);seq=null;answer='';}
       }
@@ -124,6 +128,7 @@ export async function claudeTurn(botId: string, text: string, signal: AbortSigna
           meter.setTotals((u.input_tokens ?? 0) + cached, u.cache_read_input_tokens ?? 0, u.output_tokens ?? 0, (message as any).num_turns ?? 1);
           meter.save();
         } catch { /* usage is best effort */ }
+        try { checkContext(bot.user_id, botId, 'claude', context); } catch { /* best effort */ }
         if(message.subtype!=='success') throw new Error(message.errors?.join('; ') || `Claude: ${message.subtype}`);
         if(!wrote && message.result) {answer=message.result;flush(false);seq=null;answer='';}
         completed=true;

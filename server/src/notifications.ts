@@ -60,7 +60,7 @@ export function notifyPrefs(userId:string):Record<NotifyKind,boolean>{
  return {...NOTIFY_DEFAULTS,...Object.fromEntries(Object.entries(saved).filter(([k,v])=>k in NOTIFY_DEFAULTS&&typeof v==='boolean'))} as Record<NotifyKind,boolean>;
 }
 /** Does the owner read Arabic? From what they last wrote to their Chief of Staff (notification titles follow it). */
-function ownerArabic(userId:string){
+export function ownerArabic(userId:string){
  const row=db.prepare("SELECT json_extract(r.body,'$.text') t FROM rows r JOIN bots b ON b.id=r.bot_id WHERE b.user_id=? AND b.is_primary=1 AND r.kind='message' AND json_extract(r.body,'$.role')='user' AND json_extract(r.body,'$.from') IS NULL ORDER BY r.created_at DESC LIMIT 5").all(userId) as {t:string|null}[];
  return row.some(r=>/[\u0600-\u06FF]/.test(r.t??''));
 }

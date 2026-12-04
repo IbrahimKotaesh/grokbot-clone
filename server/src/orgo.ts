@@ -49,6 +49,9 @@ export interface OrgoComputer {
 
 export interface OrgoScreen { id: string; display: string; width: number; height: number; default: boolean }
 
+/** The account's Orgo credit (what pays for the computers). */
+export const orgoCredits = () => call<{ balanceCents: number; tier: string }>('GET', '/credits', undefined, { timeoutMs: 15_000 });
+
 const q = (screen?: string) => (screen && screen !== 'default' ? `?screen=${encodeURIComponent(screen)}` : '');
 
 const cloudComputer = {

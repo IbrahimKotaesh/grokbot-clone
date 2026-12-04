@@ -5,6 +5,14 @@ import type { Bot, BotChat, ComputerState, LiveState, Routine, Row, Toolkit, Use
 import { fetchThroughRestart } from './fetch-retry';
 
 /** A Vault login as the app sees it: never the password or the authenticator key. */
+export interface WatchIncident {
+  id: string; area: string; severity: 'low' | 'medium' | 'high' | 'critical'; title: string; detail: string | null; status: 'open' | 'fixed' | 'resolved';
+  fix: string | null; count: number; firstAt: number; lastAt: number; release: string | null; bots: { id: string; name: string }[];
+}
+export interface WatchData {
+  incidents: WatchIncident[];
+  status: { release: string; startedAt: number; orgo: { balanceCents: number; tier: string; at: number } | null; computer: { usedMinutes: number; limitHours: number | null }; tokens: { bot: string; perCall: number }[]; contextCap: number };
+}
 export interface VaultItem { id: string; site: string; url: string; label: string; username: string; hasCode: boolean; botIds: string[] | null; createdAt: number; usedAt: number | null }
 
 export class ApiError extends Error {
@@ -68,6 +76,9 @@ export const api = {
 
   approve: (approvalId: string, decision: 'allow' | 'always' | 'deny') => req<{ ok: true }>('POST', `/approvals/${approvalId}`, { decision }),
   submitLogin: (id: string, seq: number, body: { username: string; password: string; totp?: string; save: boolean; generation?: number }) => req<{ ok: true }>('POST', `/bots/${id}/cards/${seq}/login`, body),
+  watch: () => req<WatchData>('GET', '/watch'),
+  watchCheck: () => req<{ ok: true }>('POST', '/watch/check'),
+  watchResolve: (id: string) => req<{ ok: true }>('POST', `/watch/${id}/resolve`),
   vaultList: () => req<{ items: VaultItem[] }>('GET', '/vault'),
   vaultAdd: (body: { url: string; username: string; password: string; totp?: string; botIds: string[] | null }) => req<{ item: VaultItem }>('POST', '/vault', body),
   vaultUpdate: (id: string, body: { username?: string; password?: string; totp?: string; botIds?: string[] | null }) => req<{ item: VaultItem }>('PUT', `/vault/${id}`, body),

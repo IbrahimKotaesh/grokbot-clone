@@ -34,6 +34,7 @@ import { systemPrompt } from './prompt.js';
 import { repairHistory } from './history.js';
 import { maybeCompact, noteUsage } from './memory.js';
 import { appToolCall, appToolCallLoose, activityFor, functionSchemas, humanizeSlug, policyKeys, policyFor, runComposioTool, toolMap, type ToolCtx, type ToolResult } from './tools.js';
+import { report, turnFailed } from '../watchdog.js';
 
 
 export type Trigger = (
@@ -447,6 +448,10 @@ async function runScopedTurn(botId: string, trigger: Trigger) {
       if (r.seq >= firstSeq && r.body.type === 'tool-call' && r.body.status === 'running')
         updateRow(botId, r.seq, { ...r.body, status: 'error', summary: ctrl.signal.aborted ? 'Stopped' : 'Failed' });
     if (!ctrl.signal.aborted) console.error('[agent]', e);
+    if (!ctrl.signal.aborted) {
+      if (handled) report({ area: 'quota', userId, botId, severity: 'medium', key: `quota:${provider}`, title: `${PROVIDER_NAMES[provider] ?? provider} is out of usage` });
+      else if (!/^Connect your /.test(String(e?.message))) turnFailed(userId, botId, provider, String(e?.message ?? e));
+    }
   } finally {
     // Messages that came too late for this turn run as their own turns, as before.
     loopRunning.delete(botId);

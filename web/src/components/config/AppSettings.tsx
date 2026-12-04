@@ -3,6 +3,7 @@ import { RulesEditor } from './RulesEditor';
 import { PlanSection } from './PlanSection';
 import { NotificationsSection } from './NotificationsSection';
 import { VaultSection } from './VaultSection';
+import { HealthSection } from './HealthSection';
 import { useCallback, useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { Toolkit } from '@shared/types';
@@ -35,6 +36,9 @@ export function AppSettings() {
   const section = useConfigUI((s) => s.appSettings);
   const close = useConfigUI((s) => s.closeAppSettings);
   const open = useConfigUI((s) => s.openAppSettings);
+  // Health is for the server's owner only: shown when the server lets this account read it.
+  const [owner, setOwner] = useState(false);
+  useEffect(() => { api.watch().then(() => setOwner(true)).catch(() => {}); }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !document.querySelector('.modal-root')) { e.preventDefault(); close(); } };
     window.addEventListener('keydown', k);
@@ -46,7 +50,7 @@ export function AppSettings() {
       <aside className="app-settings__nav">
         <button type="button" className="app-settings__back" onClick={close}><Glyph name="arrow_left" size={14} /> {t("Back to Bots")}</button>
         <div className="app-settings__heading">{t("Settings")}</div>
-        {SECTIONS.map((s) => (
+        {[...SECTIONS.slice(0, -1), ...(owner ? [{ id: 'health' as AppSection, label: t('Health') }] : []), SECTIONS.at(-1)!].map((s) => (
           <button key={s.id} type="button" className={`cfg-nav__item${section === s.id ? ' is-active' : ''}`} onClick={() => open(s.id)} aria-current={section === s.id || undefined}>
             {s.label}
           </button>
@@ -61,6 +65,7 @@ export function AppSettings() {
           {section === 'permissions' && <PermissionsSection />}
           {section === 'apps' && <AppsSection />}
           {section === 'vault' && <VaultSection />}
+          {section === 'health' && <HealthSection />}
           {section === 'plan' && <PlanSection />}
           {section === 'account' && <AccountSection />}
         </div>

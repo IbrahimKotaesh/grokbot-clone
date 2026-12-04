@@ -32,6 +32,7 @@ import {startAutomaticMemory} from './agent/automatic-memory.js';
 import { desSelfTest } from './lib/des.js';
 import { configApi } from './routes-config.js';
 import { startIdleWatcher } from './idle.js';
+import { startWatchdog } from './watchdog.js';
 import { startMemoryConsolidation } from './agent/memory.js';
 import { publicFilesApi } from './public-files.js';
 import './long-messages.js'; // long Bot replies become Word files
@@ -102,6 +103,7 @@ if (process.env.GROKBOT_NO_SCHEDULER !== '1') {
 initProactive(enqueue);
 } else console.log('[grokbot] scheduler disabled (GROKBOT_NO_SCHEDULER=1)');
 startIdleWatcher();
+startWatchdog();
 // Bots cut off by the restart pick their work up again once everything is running.
 setTimeout(() => { try { recoverInterruptedTurns(); } catch (e) { console.error('[agent] resume after restart failed', e); } }, 8000);
 if (env.agentProvider === 'xai') startMemoryConsolidation();
