@@ -54,6 +54,8 @@ assert.equal(db.prepare("SELECT COUNT(*) n FROM claude_sessions WHERE bot_id='bo
 assert.equal(w.checkContext('usr_owner', 'bot_kamel', 'claude', 700_000), true);
 assert.equal(db.prepare("SELECT COUNT(*) n FROM claude_sessions WHERE bot_id='bot_kamel'").get().n, 0);
 assert.match(db.prepare("SELECT title FROM incidents WHERE area='tokens'").get().title, /Kamel was sending 700k tokens/);
+w.checkContext('usr_owner', 'bot_lina', 'claude', 400_000);
+assert.equal(db.prepare("SELECT COUNT(*) n FROM incidents WHERE area='tokens'").get().n, 2, 'each Bot has its own incident');
 
 // Computer time still counting while the computer is off → closed at the moment it stopped.
 const off = now() - 40 * 60_000;

@@ -57,6 +57,8 @@ export interface Report {
   fix?: string;
   /** Groups by this instead of the title. */
   key?: string;
+  /** Use the key as is (it names one Bot or thing on purpose), without making ids and numbers alike. */
+  exact?: boolean;
   times?: number;
   /** For conditions checked on every sweep: count it at most once per this many ms. */
   every?: number;
@@ -65,7 +67,7 @@ export interface Report {
 /** Record that something went wrong. Repeats join the open incident; how often and how widely it happens raises its severity. */
 export function report(r: Report): { id: string; severity: Severity } | null {
   try {
-    const fp = fingerprint(r.area, r.key ?? r.title), t = now(), times = Math.max(1, r.times ?? 1);
+    const fp = r.exact && r.key ? `${r.area}:${r.key}` : fingerprint(r.area, r.key ?? r.title), t = now(), times = Math.max(1, r.times ?? 1);
     let inc = db.prepare("SELECT * FROM incidents WHERE fingerprint=? AND last_at>? ORDER BY last_at DESC LIMIT 1").get(fp, t - 24 * 3600_000) as any;
     if (inc?.status === 'resolved') inc = null; // the owner closed it: a new occurrence is a new incident
     if (inc && r.every && t - inc.last_at < r.every) return { id: inc.id, severity: inc.severity };
@@ -126,7 +128,7 @@ export function checkContext(userId: string, botId: string, provider: string, co
   if (contextTokens <= CONTEXT_CAP) return false;
   freshSession(botId);
   report({
-    area: 'tokens', userId, botId, severity: 'medium', key: `context:${botId}`,
+    area: 'tokens', userId, botId, severity: 'medium', key: `context:${botId}`, exact: true,
     title: `${botName(botId)} was sending ${Math.round(contextTokens / 1000)}k tokens with every message`,
     detail: `${provider} session history kept growing. Limit: ${CONTEXT_CAP / 1000}k per call.`,
     fix: 'Started a fresh session for the next message. The recent chat and memories carry over, so nothing is lost.',
